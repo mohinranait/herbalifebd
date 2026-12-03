@@ -93,17 +93,19 @@ export default function LandingHeader({
       {/* ------------------------------------------------------------- */}
       <div className="container mx-auto max-w-[1240px] px-4 py-3 flex items-center justify-between gap-4">
         {/* Brand / Logo */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {appSetting?.logo ? (
-            <div className="relative h-9 sm:h-11 w-32 sm:w-40">
+            <Link href="/" className="inline-flex items-center shrink-0">
               <Image
                 src={appSetting.logo}
                 alt={appSetting?.siteName || 'Store Logo'}
-                fill
-                className="object-contain object-left"
+                width={260}
+                height={56}
+                style={{ width: 'auto' }}
+                className="h-9 sm:h-11 w-auto max-w-[190px] sm:max-w-[260px] object-contain object-left"
                 priority
               />
-            </div>
+            </Link>
           ) : (
             <div className="flex items-center gap-2 font-black text-xl sm:text-2xl tracking-tight text-slate-900">
               <span className="w-8 h-8 rounded-xl bg-brand text-white flex items-center justify-center text-sm shadow-md shadow-brand/20">

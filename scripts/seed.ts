@@ -33,8 +33,8 @@ const report = (label: string, created: number, total: number) =>
 const settingsData = {
   siteName: "Herbalife BD",
   siteDescription: "Premier Herbalife Nutrition, Weight Management & Wellness Products in Bangladesh",
-  logo: "",
-  footerLogo: "",
+  logo: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125231/celi-app/herbalife_logo_light_1796125230900.png",
+  footerLogo: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125233/celi-app/herbalife_logo_dark_1796125232740.png",
   favicon: "",
   contactEmail: "support@herbalifebd.com",
   contactPhone: "+8801700000000",
@@ -215,9 +215,9 @@ const productsData: SeedProduct[] = [
 ];
 
 const slidersData = [
-  { title: "Transform Your Body & Health with Herbalife", description: "Original Herbalife nutrition shakes, energy teas & wellness supplements in Bangladesh.", link: "/shop", buttonName: "Shop Now", image: "samples/landscapes/nature-mountains.jpg", order: 1 },
-  { title: "Formula 1 Nutritional Meal Replacement Shake", description: "Essential vitamins, minerals and high quality protein for your daily wellness goals.", link: "/shop", buttonName: "Explore Flavors", image: "samples/breakfast.jpg", order: 2 },
-  { title: "Fast Home Delivery Across Bangladesh", description: "Cash on Delivery inside and outside Dhaka. 100% genuine products guaranteed.", link: "/free-shipping", buttonName: "Order Today", image: "samples/landscapes/beach-boat.jpg", order: 3 },
+  { title: "Transform Your Body & Health with Herbalife", description: "Original Herbalife nutrition shakes, energy teas & wellness supplements in Bangladesh.", link: "/shop", buttonName: "Shop Now", image: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125227/celi-app/herbalife_slider_wellness_1796125224801.jpg", order: 1 },
+  { title: "Formula 1 Nutritional Meal Replacement Shake", description: "Essential vitamins, minerals and high quality protein for your daily wellness goals.", link: "/shop", buttonName: "Explore Flavors", image: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125228/celi-app/herbalife_slider_formula1_shake_1796125228373.jpg", order: 2 },
+  { title: "Fast Home Delivery Across Bangladesh", description: "Cash on Delivery inside and outside Dhaka. 100% genuine products guaranteed.", link: "/free-shipping", buttonName: "Order Today", image: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125230/celi-app/herbalife_slider_delivery_1796125229630.jpg", order: 3 },
 ];
 
 const faqsData = [
@@ -385,7 +385,7 @@ async function seed() {
   for (const { title, image, ...rest } of slidersData) {
     const res = await upsert("sliders", { title }, {
       ...rest,
-      image: banner(image),
+      image: image.startsWith("http") ? image : banner(image),
       sliderType: "withImage",
       status: true,
       isDelete: false,

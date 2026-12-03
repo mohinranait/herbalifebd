@@ -63,16 +63,16 @@ export default function Header() {
         <div className="container mx-auto px-3 sm:px-4 py-2.5 md:py-3">
           <div className="flex items-center justify-between gap-2 sm:gap-4 md:gap-6">
             {/* Mobile: Hamburger & Logo */}
-            <div className="flex items-center gap-2 sm:gap-3 md:hidden">
+            <div className="flex items-center gap-2 sm:gap-3 md:hidden min-w-0">
               <MobileMenu />
               <HeaderLogo />
             </div>
 
             {/* Desktop Left: Logo & Simple Clean Navigation */}
-            <div className="hidden md:flex items-center gap-6 shrink-0">
+            <div className="hidden md:flex items-center gap-5 lg:gap-7 shrink-0">
               <HeaderLogo />
 
-              <nav className="flex items-center gap-5 text-sm font-medium text-slate-700">
+              <nav className="flex items-center gap-4 lg:gap-5 text-sm font-medium text-slate-700 whitespace-nowrap">
                 {/* Category Dropdown */}
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
@@ -140,7 +140,7 @@ export default function Header() {
             {/* Desktop Center: Simple Clean Search Bar */}
             <form
               onSubmit={handleSearch}
-              className="hidden md:flex flex-1 max-w-md lg:max-w-lg mx-2"
+              className="hidden md:flex flex-1 min-w-[160px] max-w-md lg:max-w-lg mx-2"
             >
               <div className="flex w-full items-center">
                 <input
@@ -160,7 +160,7 @@ export default function Header() {
             </form>
 
             {/* Right Action Buttons */}
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               {/* Mobile Search Toggle Button */}
               <button
                 type="button"
