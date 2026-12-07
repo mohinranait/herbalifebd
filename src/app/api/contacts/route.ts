@@ -1,5 +1,6 @@
 import { contactFormSchema } from "@/components/validations/contact";
 import { getAuthUser } from "@/lib/authUser";
+import { trackServerEvent } from "@/lib/server-tracking";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -26,6 +27,19 @@ export async function POST(req: NextRequest) {
       orderNumber: body.orderNumber || null,
       subject: body.subject || null,
       message: body.message || null,
+    });
+
+    await trackServerEvent({
+      eventKey: "lead",
+      metaEventName: "Contact",
+      ga4EventName: "generate_lead",
+      eventId: `contact_${contact.id}`,
+      contentName: body.subject || "Contact Form",
+      userData: {
+        fullName: body.fullName || null,
+        email: body.email || null,
+        phone: body.phone || null,
+      },
     });
 
     return NextResponse.json(

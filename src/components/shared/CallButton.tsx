@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import { Phone } from "lucide-react";
+import { trackContactClick } from "@/lib/tracking";
 
 const CallButton = () => {
   const {data:appSetting} = useGetAppSettingQuery()
@@ -11,6 +12,7 @@ const CallButton = () => {
   return (
     appSetting?.contactPhone ? <Link
       href= {`tel:${appSetting?.contactPhone}`}
+      onClick={() => trackContactClick(appSetting?.tracking, "phone", "Floating Call")}
       className={`flex md:hidden 
         cursor-pointer
         fixed bottom-20 right-5 z-50

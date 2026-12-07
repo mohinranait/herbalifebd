@@ -1,4 +1,5 @@
 import { db } from "@/prisma/db";
+import { trackServerEvent } from "@/lib/server-tracking";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 
@@ -39,6 +40,19 @@ export async function POST(req: NextRequest) {
     });
 
     const { password: _, ...user } = newUser as any;
+
+    await trackServerEvent({
+      eventKey: "completeRegistration",
+      metaEventName: "CompleteRegistration",
+      ga4EventName: "sign_up",
+      eventId: `reg_${newUser.id}`,
+      contentName: "Customer Registration",
+      userData: {
+        userId: newUser.id,
+        fullName: name,
+        phone,
+      },
+    });
 
     return NextResponse.json({
       success: true,

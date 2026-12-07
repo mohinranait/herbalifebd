@@ -142,4 +142,37 @@ export const appSettingsSchema = z.object({
   customCss: z.string().optional().nullable().or(z.literal("")),
   customJs: z.string().optional().nullable().or(z.literal("")),
   orderStatusConfig: z.any().optional().nullable(),
+  tracking: z
+    .object({
+      metaPixelEnabled: z.boolean().default(false),
+      metaPixelId: z.string().optional().nullable().or(z.literal("")),
+      metaCapiEnabled: z.boolean().default(false),
+      metaCapiAccessToken: z.string().optional().nullable().or(z.literal("")),
+      metaTestEventCode: z.string().optional().nullable().or(z.literal("")),
+      metaDomainVerification: z.string().optional().nullable().or(z.literal("")),
+      gtmEnabled: z.boolean().default(false),
+      gtmContainerId: z.string().optional().nullable().or(z.literal("")),
+      gtmServerUrl: z.string().optional().nullable().or(z.literal("")),
+      ga4Enabled: z.boolean().default(false),
+      ga4MeasurementId: z.string().optional().nullable().or(z.literal("")),
+      ga4ApiSecret: z.string().optional().nullable().or(z.literal("")),
+      events: z
+        .object({
+          pageView: z.boolean().default(true),
+          viewContent: z.boolean().default(true),
+          addToCart: z.boolean().default(true),
+          removeFromCart: z.boolean().default(true),
+          viewCart: z.boolean().default(true),
+          initiateCheckout: z.boolean().default(true),
+          addPaymentInfo: z.boolean().default(true),
+          purchase: z.boolean().default(true),
+          search: z.boolean().default(true),
+          lead: z.boolean().default(true),
+          completeRegistration: z.boolean().default(true),
+        })
+        .optional()
+        .nullable(),
+    })
+    .optional()
+    .nullable(),
 });

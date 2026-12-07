@@ -14,6 +14,8 @@ import findProductImage from "@/hooks/useFindProductImage";
 import { getPriceRange, getSingleProductPrice } from "@/hooks/useGerPrice";
 import { showTwoDecimals } from "@/lib/helpers";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackAddToCart } from "@/lib/tracking";
 
 type Props = {
   product: IProduct;
@@ -23,6 +25,7 @@ const ProductCard = ({ product }: Props) => {
   const t = useTranslation();
   const dispatch = useAppDispatch();
   const router = useRouter();
+  const { data: appSetting } = useGetAppSettingQuery();
   const {
     name,
     slug,
@@ -62,10 +65,21 @@ const ProductCard = ({ product }: Props) => {
       price: (singleProductPrice?.price || 0),
       salePrice: (singleProductPrice?.finalPrice || 0),
       productImage: productImage,
-      freeShipping: Boolean(product?.isFreeShipping)
+      freeShipping: Boolean(product?.isFreeShipping),
+      categoryName: typeof product.category === "object" ? product.category?.name : undefined,
+      brandName: typeof brand === "object" ? brand?.name : undefined,
     };
 
     dispatch(addToCart({ cart: cartItem }));
+
+    trackAddToCart(appSetting?.tracking, {
+      id: product.id,
+      name: product.name,
+      price: singleProductPrice?.finalPrice || 0,
+      quantity: 1,
+      category: typeof product.category === "object" ? product.category?.name : undefined,
+      brand: typeof brand === "object" ? brand?.name : undefined,
+    });
 
     if (action === 'buy') {
       router.push(`/checkout`);

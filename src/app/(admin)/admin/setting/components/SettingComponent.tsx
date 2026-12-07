@@ -25,7 +25,8 @@ import {
   LayoutTemplate,
   Palette,
   Plus,
-  X
+  X,
+  Activity
 } from 'lucide-react';
 import LeftBar from './LeftBar';
 import { IAppSettings } from '@/models/app-setting';
@@ -34,6 +35,7 @@ import FeaturesTab from './FeaturesTab';
 import LayoutTab from './LayoutTab';
 import GeneralTab from './GeneralTab';
 import ThemeTab from './ThemeTab';
+import TrackingTab from './TrackingTab';
 import MediaModal from '../../media/components/MediaModal';
 import Image from 'next/image';
 
@@ -44,6 +46,7 @@ export const tabs = [
   { id: 'payment', label: 'Payment', icon: CreditCard },
   { id: 'shipping', label: 'Shipping', icon: Truck },
   { id: 'seo', label: 'SEO', icon: Globe },
+  { id: 'tracking', label: 'Pixel & Tracking', icon: Activity },
   { id: 'features', label: 'Features', icon: ToggleLeft },
   { id: 'layouts', label: 'Layouts', icon: LayoutTemplate },
 ];
@@ -380,6 +383,11 @@ export default function SettingsComponent() {
                   </div>
                 </CardContent>
               </Card>
+            )}
+
+            {/* ==================== TRACKING ==================== */}
+            {activeTab === 'tracking' && (
+              <TrackingTab settings={settings} callBack={(key: string, value: string | boolean) => setValue(key, value)} />
             )}
 
             {/* ==================== FEATURES ==================== */}

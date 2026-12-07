@@ -16,6 +16,8 @@ import { requestQuoteSchema, TRequestQuoteInput } from "@/components/validations
 import { PRODUCT_IMG } from "@/lib/default-import";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 import { useCreateQuoteMutation } from "@/redux/service/request-quote";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackLead } from "@/lib/tracking";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   FileText,
@@ -46,6 +48,7 @@ type Props = {
 
 const RequestQuote = ({ image, title, productId, sku, price }: Props) => {
   const [open, setOpen] = useState(false);
+  const { data: appSetting } = useGetAppSettingQuery();
   const [createQuote, { isLoading }] = useCreateQuoteMutation();
 
   const form = useForm<TRequestQuoteInput>({
@@ -75,7 +78,26 @@ const RequestQuote = ({ image, title, productId, sku, price }: Props) => {
 
   const onSubmit = async (data: TRequestQuoteInput) => {
     try {
-      await createQuote(data).unwrap();
+      const res = await createQuote(data).unwrap();
+      const createdId = (res as { data?: { id?: string } })?.data?.id;
+      const qty = Number(data.quantity) || 1;
+      trackLead(
+        appSetting?.tracking,
+        createdId,
+        {
+          id: productId,
+          name: title,
+          price: price ? price * qty : undefined,
+        },
+        {
+          fullName: data.request?.name,
+          phone: data.request?.phone,
+          address: data.location?.address,
+          city: data.location?.district,
+          postalCode: data.location?.zipCode,
+          country: "bd",
+        }
+      );
       toast.success("আপনার কোটেশন রিকোয়েস্ট সফলভাবে জমা হয়েছে!", {
         description: "আমাদের প্রতিনিধি দ্রুততম সময়ে আপনার সাথে যোগাযোগ করবে।",
       });

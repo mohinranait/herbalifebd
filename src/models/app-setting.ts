@@ -2,6 +2,39 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 
 
+export interface ITrackingEventsConfig {
+  pageView?: boolean;
+  viewContent?: boolean;
+  addToCart?: boolean;
+  removeFromCart?: boolean;
+  viewCart?: boolean;
+  initiateCheckout?: boolean;
+  addPaymentInfo?: boolean;
+  purchase?: boolean;
+  search?: boolean;
+  lead?: boolean;
+  completeRegistration?: boolean;
+}
+
+export interface ITrackingSettings {
+  metaPixelEnabled?: boolean;
+  metaPixelId?: string;
+  metaCapiEnabled?: boolean;
+  metaCapiAccessToken?: string;
+  metaTestEventCode?: string;
+  metaDomainVerification?: string;
+
+  gtmEnabled?: boolean;
+  gtmContainerId?: string;
+  gtmServerUrl?: string;
+
+  ga4Enabled?: boolean;
+  ga4MeasurementId?: string;
+  ga4ApiSecret?: string;
+
+  events?: ITrackingEventsConfig;
+}
+
 export interface IAppSettings extends Document {
   siteName: string;
   siteDescription: string;
@@ -110,6 +143,8 @@ export interface IAppSettings extends Document {
 
   maintenanceMode: boolean;
   maintenanceMessage: string;
+
+  tracking?: ITrackingSettings;
 
   updatedBy: mongoose.Types.ObjectId;
   createdAt: Date;
@@ -225,6 +260,34 @@ const appSettingsSchema = new Schema<IAppSettings>(
 
     maintenanceMode: { type: Boolean, default: false },
     maintenanceMessage: { type: String, default: "Website is under maintenance." },
+
+    tracking: {
+      metaPixelEnabled: { type: Boolean, default: false },
+      metaPixelId: { type: String, default: "" },
+      metaCapiEnabled: { type: Boolean, default: false },
+      metaCapiAccessToken: { type: String, default: "" },
+      metaTestEventCode: { type: String, default: "" },
+      metaDomainVerification: { type: String, default: "" },
+      gtmEnabled: { type: Boolean, default: false },
+      gtmContainerId: { type: String, default: "" },
+      gtmServerUrl: { type: String, default: "" },
+      ga4Enabled: { type: Boolean, default: false },
+      ga4MeasurementId: { type: String, default: "" },
+      ga4ApiSecret: { type: String, default: "" },
+      events: {
+        pageView: { type: Boolean, default: true },
+        viewContent: { type: Boolean, default: true },
+        addToCart: { type: Boolean, default: true },
+        removeFromCart: { type: Boolean, default: true },
+        viewCart: { type: Boolean, default: true },
+        initiateCheckout: { type: Boolean, default: true },
+        addPaymentInfo: { type: Boolean, default: true },
+        purchase: { type: Boolean, default: true },
+        search: { type: Boolean, default: true },
+        lead: { type: Boolean, default: true },
+        completeRegistration: { type: Boolean, default: true },
+      },
+    },
 
     updatedBy: { type: Schema.Types.ObjectId, ref: "Admin" },
   },

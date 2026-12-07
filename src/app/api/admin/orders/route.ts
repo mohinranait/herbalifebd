@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
 import { formatOrderForUI } from "@/lib/order-utils";
 import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
+import { trackServerEvent } from "@/lib/server-tracking";
 import { IOrderSummary } from "@/redux/service/orders/type";
 
 /* -------------------------------------------------------------------------- */
@@ -74,6 +75,8 @@ type CreateOrderRequestBody = {
   };
   customerNote?: string;
   userId?: string | null;
+  trackingCity?: string | null;
+  eventSourceUrl?: string | null;
   coupon?: {
     code?: string;
     discountAmount?: number;
@@ -355,6 +358,38 @@ export async function POST(req: Request) {
       .include("items", (i: { all: () => unknown }) => i.all())
       .include("user", (u: { select: (...args: string[]) => unknown }) => u.select("id", "name", "phone"))
       .first();
+
+    // Server-side Purchase tracking (Meta CAPI + GA4 MP) with shared event_id for deduplication
+    await trackServerEvent({
+      eventKey: "purchase",
+      metaEventName: "Purchase",
+      ga4EventName: "purchase",
+      eventId: `purchase_${createdOrder.id}`,
+      eventSourceUrl: body.eventSourceUrl || undefined,
+      value: total,
+      shipping: shippingCharge,
+      tax: 0,
+      coupon: couponCode || undefined,
+      transactionId: invoiceNumber,
+      paymentType: payment?.method || "COD",
+      contentType: "product",
+      userData: {
+        userId: isAdmin ? body.userId || null : requester?.id || null,
+        fullName: shippingAddress.fullName,
+        phone: shippingAddress.phone,
+        address: shippingAddress.address,
+        city: body.trackingCity || undefined,
+        postalCode: shippingAddress.postalCode || undefined,
+      },
+      items: prepared.map((p) => ({
+        id: p.product.id,
+        name: p.product.name,
+        quantity: p.quantity,
+        price: Number(p.row.salePrice) || 0,
+        category: String(p.row.categoryName || ""),
+        brand: String(p.row.brandName || ""),
+      })),
+    });
 
     return NextResponse.json(
       {

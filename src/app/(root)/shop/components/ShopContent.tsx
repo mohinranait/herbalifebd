@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackSearch, trackViewCategory } from "@/lib/tracking";
 import { SlidersHorizontal, X, Filter, ChevronLeft, ChevronRight, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -25,6 +27,16 @@ export function ShopContent() {
 
   const search = searchParams.get("search");
   const activeCat = searchParams.get("category") || "";
+  const { data: appSetting } = useGetAppSettingQuery();
+  const lastTrackedSearchRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const clean = search?.trim();
+    if (!clean || !appSetting?.tracking) return;
+    if (lastTrackedSearchRef.current === clean) return;
+    lastTrackedSearchRef.current = clean;
+    trackSearch(appSetting.tracking, clean);
+  }, [search, appSetting?.tracking]);
 
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [minPrice, setMinPrice] = useState(0);
@@ -86,6 +98,27 @@ export function ShopContent() {
   };
 
   const activeCatName = categories.find((c) => c.id === activeCat)?.name;
+  const lastTrackedListRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!appSetting?.tracking || isLoading || products.length === 0) return;
+    const listKey = `${activeCat || "all"}_${page}_${sort}_${selectedBrands.join(",")}`;
+    if (lastTrackedListRef.current === listKey) return;
+    lastTrackedListRef.current = listKey;
+
+    trackViewCategory(appSetting.tracking, {
+      listName: activeCatName || (search ? `Search: ${search}` : "All Products"),
+      categoryId: activeCat || undefined,
+      items: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: Number(p.discountPrice ? (p.price || 0) - p.discountPrice : p.price) || 0,
+        quantity: 1,
+        category: typeof p.category === "object" ? p.category?.name : undefined,
+        brand: typeof p.brand === "object" ? p.brand?.name : undefined,
+      })),
+    });
+  }, [appSetting?.tracking, isLoading, products, activeCat, activeCatName, page, sort, selectedBrands, search]);
 
   const activeTags = [
     activeCat && { label: activeCatName, clear: () => handleCatChange("") },

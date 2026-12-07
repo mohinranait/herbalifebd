@@ -4,6 +4,8 @@ import { Input } from "@/components/ui/input";
 import { useAppDispatch } from "@/hooks/hooks";
 import { setLoginModalTab } from "@/redux/features/uiSlice";
 import { useRegisterMutation } from "@/redux/service/auth";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackCompleteRegistration } from "@/lib/tracking";
 import { registerSchema, TRegisterInputs } from "@/components/validations/auth.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import React, { useState } from "react";
@@ -20,6 +22,7 @@ type RegisterFormProps = {
 const RegisterForm = ({ onSwitchToLogin, hideHeader = false }: RegisterFormProps) => {
   const [showPassword, setShowPassword] = useState(false);
   const dispatch = useAppDispatch();
+  const { data: appSetting } = useGetAppSettingQuery();
   const [register, { isLoading }] = useRegisterMutation();
 
   const form = useForm<TRegisterInputs>({
@@ -33,7 +36,14 @@ const RegisterForm = ({ onSwitchToLogin, hideHeader = false }: RegisterFormProps
 
   const onSubmit = async (data: TRegisterInputs) => {
     try {
-      await register(data).unwrap();
+      const res = await register(data).unwrap();
+      const createdId = (res as { data?: { id?: string } })?.data?.id;
+      trackCompleteRegistration(appSetting?.tracking, createdId, {
+        userId: createdId,
+        fullName: data.name,
+        phone: data.phone,
+        country: "bd",
+      });
 
       toast.success("অ্যাকাউন্ট তৈরি সফল হয়েছে! অনুগ্রহ করে লগইন করুন।");
       dispatch(setLoginModalTab({ tabValue: "login" }));

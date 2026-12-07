@@ -1,4 +1,5 @@
 import { db } from "@/prisma/db";
+import { trackServerEvent } from "@/lib/server-tracking";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -63,6 +64,48 @@ export async function POST(req: NextRequest) {
       phone: body.request?.phone || body.phone || null,
       quantity: body.quantity ? parseInt(body.quantity) : null,
       notes: body.notes || null,
+    });
+
+    const qty = body.quantity ? parseInt(body.quantity) || 1 : 1;
+    let productName = "Request Quote";
+    let unitPrice = 0;
+    if (body.productId) {
+      try {
+        const prod = await db.orm.public.Product.first({ id: body.productId });
+        if (prod) {
+          productName = prod.name || productName;
+          unitPrice = Math.max(0, (Number(prod.price) || 0) - (Number(prod.discountPrice) || 0));
+        }
+      } catch {
+        // ignore lookup failure
+      }
+    }
+    const leadValue = unitPrice > 0 ? unitPrice * qty : undefined;
+
+    await trackServerEvent({
+      eventKey: "lead",
+      metaEventName: "Lead",
+      ga4EventName: "generate_lead",
+      eventId: `quote_${result.id}`,
+      contentName: productName,
+      ...(leadValue ? { value: leadValue, currency: "BDT" } : {}),
+      userData: {
+        fullName: body.request?.name || body.name || null,
+        phone: body.request?.phone || body.phone || null,
+        address: body.location?.address || body.address || null,
+        city: body.location?.district || body.district || null,
+        postalCode: body.location?.zipCode || body.zipCode || null,
+      },
+      items: body.productId
+        ? [
+            {
+              id: String(body.productId),
+              name: productName,
+              quantity: qty,
+              price: unitPrice,
+            },
+          ]
+        : undefined,
     });
 
     return NextResponse.json(

@@ -24,6 +24,8 @@ export interface ICartItem {
   selectedVariants?: Record<string, string>;
   variationId?: string | null;
   freeShipping?: boolean;
+  categoryName?: string;
+  brandName?: string;
 }
 
 
@@ -143,7 +145,9 @@ export interface IOrder {
 
 
 export interface ICehckoutForm extends TCheckoutForm {
-  items: ICartItem[]
+  items: ICartItem[];
+  trackingCity?: string;
+  eventSourceUrl?: string;
 }
 
 export interface IOrderSummary {

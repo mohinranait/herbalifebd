@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { trackPurchase } from "@/lib/tracking";
 import { useSearchParams } from "next/navigation";
 import { useGetOrderByTrackingNumberQuery } from "@/redux/service/orders";
 import Image from "next/image";
@@ -48,6 +49,34 @@ const SuccessPageCompo = () => {
   const order = data?.data;
   const items = order?.items || [];
   const trackingNumber = order?.trackingNumber || order?.invoiceNumber || invoiceId;
+
+  useEffect(() => {
+    if (!order?.id || !appSetting?.tracking) return;
+    trackPurchase(appSetting.tracking, {
+      id: order.id,
+      invoiceNumber: order.invoiceNumber,
+      total: Number(order.pricing?.total) || 0,
+      shippingCharge: Number(order.pricing?.shippingCharge) || 0,
+      tax: Number(order.pricing?.tax) || 0,
+      couponCode: order.coupon?.code || undefined,
+      userData: {
+        userId: order.userId || order.user?.id || null,
+        fullName: order.shippingAddress?.fullName || order.user?.name || null,
+        phone: order.shippingAddress?.phone || order.user?.phone || null,
+        address: order.shippingAddress?.address || null,
+        postalCode: order.shippingAddress?.postalCode || null,
+        country: "bd",
+      },
+      items: (order.items || []).map((item) => ({
+        id: item.productId || item.id,
+        name: item.productName,
+        price: Number(item.salePrice) || Number(item.price) || 0,
+        quantity: Number(item.quantity) || 1,
+        category: item.categoryName || undefined,
+        brand: item.brandName || undefined,
+      })),
+    });
+  }, [order, appSetting?.tracking]);
 
   const handleCopy = () => {
     if (trackingNumber) {

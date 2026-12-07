@@ -47,6 +47,7 @@ model AppSetting {
   customCss          String?
   customJs           String?
   orderStatusConfig  Json?
+  tracking           Json?
   createdAt          temporal.CreatedAt
   updatedAt          temporal.UpdatedAt
 

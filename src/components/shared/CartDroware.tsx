@@ -23,12 +23,35 @@ import {
 import { CURRENCY } from "@/lib/envSecret";
 import Link from "next/link";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useEffect, useRef } from "react";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackRemoveFromCart, trackViewCart } from "@/lib/tracking";
 
 const EcommerceCartDrawer = () => {
   const t = useTranslation();
+  const { data: appSetting } = useGetAppSettingQuery();
   const { open, carts, subtotal, totalItems } = useAppSelector(
     (state) => state.cart
   );
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current && carts.length > 0 && appSetting?.tracking) {
+      trackViewCart(
+        appSetting.tracking,
+        carts.map((c) => ({
+          id: c.productId,
+          name: c.productName,
+          price: c.salePrice,
+          quantity: c.quantity,
+          category: c.categoryName,
+          brand: c.brandName,
+        })),
+        subtotal
+      );
+    }
+    wasOpenRef.current = open;
+  }, [open, carts, subtotal, appSetting?.tracking]);
 
   const dispatch = useAppDispatch();
 
@@ -146,15 +169,23 @@ const EcommerceCartDrawer = () => {
                     {/* Delete button */}
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        trackRemoveFromCart(appSetting?.tracking, {
+                          id: item.productId,
+                          name: item.productName,
+                          price: item.salePrice,
+                          quantity: item.quantity,
+                          category: item.categoryName,
+                          brand: item.brandName,
+                        });
                         dispatch(
                           removeToCart({
                             productId: item.productId,
                             sku: item.sku,
                             variationId: item.variationId,
                           })
-                        )
-                      }
+                        );
+                      }}
                       title="আইটেম মুছে ফেলুন"
                       className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                     >

@@ -3,6 +3,7 @@
 import WhatsAppIcon from "../svg/WhatsApp";
 import Link from "next/link";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackContactClick } from "@/lib/tracking";
 export const formatWhatsappNumber = (phone: string) => {
   if (!phone) return "";
 
@@ -33,6 +34,8 @@ const WhatsAppButton = () => {
   return (
     appSetting?.contactPhone ? <Link
       href={`https://wa.me/${formatWhatsappNumber(appSetting?.contactPhone || "")}`}
+      target="_blank"
+      onClick={() => trackContactClick(appSetting?.tracking, "whatsapp", "Floating WhatsApp")}
       className={` hidden 
         cursor-pointer
         fixed bottom-20 right-5 z-50

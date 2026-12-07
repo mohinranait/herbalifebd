@@ -11,12 +11,13 @@ import FloatingCartButton from '@/components/shared/PriceCartButton'
 import ScrollToTop from '@/components/shared/ScrollToTop'
 import WhatsAppButton from '@/components/shared/WhatsAppButton'
 import ThemeStyle from '@/components/shared/ThemeStyle'
+import TrackingScripts from '@/components/shared/TrackingScripts'
 import { BASE_URL } from '@/lib/envSecret'
 import { getAppSetting, getAppSettingForMeta } from '@/lib/get-app-setting'
 import { getCategoryList, safe } from '@/lib/storefront-data'
 import QueryHydrator from '@/providers/QueryHydrator'
 import { Metadata } from 'next'
-import React from 'react'
+import React, { Suspense } from 'react'
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getAppSettingForMeta();
@@ -69,6 +70,13 @@ export async function generateMetadata(): Promise<Metadata> {
         },
       ],
     },
+    ...(settings?.tracking?.metaDomainVerification
+      ? {
+          other: {
+            "facebook-domain-verification": settings.tracking.metaDomainVerification,
+          },
+        }
+      : {}),
   };
 }
 
@@ -86,6 +94,9 @@ const MyRootLayout = async ({ children }: Props) => {
 
   return (
     <main className='min-h-screen bg-background'>
+      <Suspense fallback={null}>
+        <TrackingScripts tracking={settings?.tracking} />
+      </Suspense>
       <ThemeStyle themeColor={settings?.themeColor} />
       <QueryHydrator
         entries={[

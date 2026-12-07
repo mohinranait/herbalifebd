@@ -10,6 +10,9 @@ import { removeToCart, updateCartQuantity, clearShoppingCarts } from "@/redux/fe
 import { CURRENCY } from "@/lib/envSecret";
 import PersistReady from "@/providers/PersistReady";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useEffect, useRef } from "react";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackRemoveFromCart, trackViewCart } from "@/lib/tracking";
 
 // The cart lives in localStorage: wait for it instead of flashing "cart is empty"
 export default function CartPage() {
@@ -22,8 +25,28 @@ export default function CartPage() {
 
 function CartPageContent() {
   const t = useTranslation();
+  const { data: appSetting } = useGetAppSettingQuery();
   const { carts, subtotal, totalItems } = useAppSelector((state) => state.cart);
   const dispatch = useAppDispatch();
+  const trackedCartRef = useRef(false);
+
+  useEffect(() => {
+    if (!trackedCartRef.current && carts.length > 0 && appSetting?.tracking) {
+      trackedCartRef.current = true;
+      trackViewCart(
+        appSetting.tracking,
+        carts.map((c) => ({
+          id: c.productId,
+          name: c.productName,
+          price: c.salePrice,
+          quantity: c.quantity,
+          category: c.categoryName,
+          brand: c.brandName,
+        })),
+        subtotal
+      );
+    }
+  }, [carts, subtotal, appSetting?.tracking]);
 
   const discount = 0;
   const total = subtotal - discount;
@@ -126,15 +149,23 @@ function CartPageContent() {
                     {/* Remove Button */}
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        trackRemoveFromCart(appSetting?.tracking, {
+                          id: item.productId,
+                          name: item.productName,
+                          price: item.salePrice,
+                          quantity: item.quantity,
+                          category: item.categoryName,
+                          brand: item.brandName,
+                        });
                         dispatch(
                           removeToCart({
                             productId: item?.productId,
                             sku: item?.sku,
                             variationId: item?.variationId,
                           })
-                        )
-                      }
+                        );
+                      }}
                       title="আইটেম মুছে ফেলুন"
                       className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                     >

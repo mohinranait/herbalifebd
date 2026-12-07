@@ -11,6 +11,7 @@ import {
 } from "@/redux/service/products/type";
 import { IAppSettings } from "@/models/app-setting";
 import { IMetaPagination } from "@/types/common.type";
+import { sanitizeSettingsForPublic } from "./tracking-sanitize";
 
 /* -------------------------------------------------------------------------- */
 /*                                Types & Models                               */
@@ -203,7 +204,7 @@ export async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
 
 export const getSettings = cached("settings", [TAG.setting], async (): Promise<IAppSettings | null> => {
   const settings = await db.orm.public.AppSetting.first();
-  return settings ? plain(settings as IAppSettings) : null;
+  return settings ? sanitizeSettingsForPublic(plain(settings as IAppSettings)) : null;
 });
 
 /* -------------------------------------------------------------------------- */

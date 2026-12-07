@@ -5,6 +5,7 @@ import { addToCart } from '@/redux/features/cartSlice';
 import { ICartItem } from '@/redux/service/orders/type';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
+import { trackAddToCart, trackContactClick, trackViewContent } from '@/lib/tracking';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -285,6 +286,27 @@ const ProductView = ({ product }: Props) => {
   };
 
   const currentVariation = selectedVariation || (isVariant ? product.variations?.[0] : null);
+  const trackedProductIdRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    if (!product?.id || !appSetting?.tracking) return;
+    if (trackedProductIdRef.current === product.id) return;
+    trackedProductIdRef.current = product.id;
+
+    const initialPrice = isVariant
+      ? (product.variations?.[0]?.price || 0) - (product.variations?.[0]?.offerPriceFixed || 0) || 0
+      : (product?.price || 0) - (product?.discountPrice || 0) || 0;
+
+    trackViewContent(appSetting.tracking, {
+      id: product.id,
+      name: product.name,
+      price: initialPrice,
+      quantity: 1,
+      category: typeof product.category === 'object' ? product.category?.name : undefined,
+      brand: typeof product.brand === 'object' ? product.brand?.name : undefined,
+      variant: isVariant ? product.variations?.[0]?.name : undefined,
+    });
+  }, [product, appSetting?.tracking, isVariant]);
 
   const price = isVariant
     ? currentVariation?.price || 0
@@ -361,9 +383,21 @@ const ProductView = ({ product }: Props) => {
       selectedVariants: Object.keys(selectedVariantsObj).length > 0 ? selectedVariantsObj : undefined,
       variationId: currentVariation?.id || null,
       freeShipping: Boolean(product?.isFreeShipping),
+      categoryName: typeof product.category === 'object' ? product.category?.name : undefined,
+      brandName: typeof product.brand === 'object' ? product.brand?.name : undefined,
     };
 
     dispatch(addToCart({ cart: cartItem }));
+
+    trackAddToCart(appSetting?.tracking, {
+      id: product.id,
+      name: product.name,
+      price: offerPrice,
+      quantity,
+      category: typeof product.category === 'object' ? product.category?.name : undefined,
+      brand: typeof product.brand === 'object' ? product.brand?.name : undefined,
+      variant: currentVariation?.name,
+    });
 
     if (action === 'order') {
       router.push('/checkout');
@@ -688,6 +722,7 @@ const ProductView = ({ product }: Props) => {
             <span className="font-semibold text-slate-800">{t["call-now-label"] || "কল করুন"}</span>
             <a
               href="tel:01602094399"
+              onClick={() => trackContactClick(appSetting?.tracking, "phone", product?.name)}
               className="inline-flex items-center gap-1 text-brand font-bold hover:underline"
             >
               <Phone className="w-3.5 h-3.5 fill-current" />
@@ -696,6 +731,7 @@ const ProductView = ({ product }: Props) => {
             <span className="text-slate-400">{t["or-text"] || "অথবা"}</span>
             <a
               href="tel:01315118595"
+              onClick={() => trackContactClick(appSetting?.tracking, "phone", product?.name)}
               className="inline-flex items-center gap-1 text-brand font-bold hover:underline"
             >
               <Phone className="w-3.5 h-3.5 fill-current" />

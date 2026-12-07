@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { trackAddPaymentInfo, trackInitiateCheckout } from "@/lib/tracking";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -59,7 +60,8 @@ function CheckoutPageContent() {
   const { user } = useAppSelector((state) => state.auth);
   const { data: appSetting } = useGetAppSettingQuery();
   const [createOrder, { isLoading }] = useCreateOrderMutation();
-  const { carts } = useAppSelector((state) => state.cart);
+  const { carts, subtotal } = useAppSelector((state) => state.cart);
+  const trackedCheckoutRef = useRef(false);
   const [zone, setZone] = useState<{
     areaName: string;
     fee: number;
@@ -127,11 +129,67 @@ function CheckoutPageContent() {
 
   const paymentMethod = watch("payment.method");
 
+  useEffect(() => {
+    if (!trackedCheckoutRef.current && carts && carts.length > 0 && appSetting?.tracking) {
+      trackedCheckoutRef.current = true;
+      const calculatedSubtotal =
+        subtotal || carts.reduce((sum, c) => sum + (Number(c.salePrice) || 0) * (c.quantity || 1), 0);
+      trackInitiateCheckout(
+        appSetting.tracking,
+        carts.map((c) => ({
+          id: c.productId,
+          name: c.productName,
+          price: c.salePrice,
+          quantity: c.quantity,
+          category: c.categoryName,
+          brand: c.brandName,
+        })),
+        calculatedSubtotal,
+        user?.id
+          ? {
+              userId: user.id,
+              fullName: user.name,
+              phone: user.phone,
+              country: "bd",
+            }
+          : undefined
+      );
+    }
+  }, [carts, subtotal, appSetting?.tracking, user]);
+
   const onSubmit = async (data: TCheckoutForm) => {
     if (!carts || carts.length === 0) {
       toast.warning("আপনার কার্ট খালি রয়েছে");
       return;
     }
+
+    const orderItems = carts.map((c) => ({
+      id: c.productId,
+      name: c.productName,
+      price: c.salePrice,
+      quantity: c.quantity,
+      category: c.categoryName,
+      brand: c.brandName,
+    }));
+    const calculatedSubtotal =
+      subtotal || carts.reduce((sum, c) => sum + (Number(c.salePrice) || 0) * (c.quantity || 1), 0);
+
+    trackAddPaymentInfo(
+      appSetting?.tracking,
+      orderItems,
+      calculatedSubtotal + deliveryCharge,
+      data.payment?.method || "COD",
+      {
+        userId: user?.id || null,
+        fullName: data.shippingAddress?.fullName || user?.name || null,
+        phone: data.shippingAddress?.phone || user?.phone || null,
+        address: data.shippingAddress?.address || null,
+        city: zone?.areaName || null,
+        postalCode: data.shippingAddress?.postalCode || null,
+        country: "bd",
+      }
+    );
+
     const payload = {
       ...data,
       userId: user?.id || null,
@@ -139,6 +197,8 @@ function CheckoutPageContent() {
       pricing: {
         shippingCharge: deliveryCharge,
       },
+      trackingCity: zone?.areaName || undefined,
+      eventSourceUrl: typeof window !== "undefined" ? window.location.href : undefined,
     };
 
     try {

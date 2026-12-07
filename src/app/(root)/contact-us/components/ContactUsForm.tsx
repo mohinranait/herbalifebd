@@ -12,11 +12,14 @@ import { AlertCircle,  Send } from "lucide-react";
 import { toast } from "sonner";
 import { ContactFormData, contactFormSchema } from "@/components/validations/contact";
 import { useCreateContactMutation } from "@/redux/service/contacts";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { trackContact } from "@/lib/tracking";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 
 
 
 const ContactForm = () => {
+  const { data: appSetting } = useGetAppSettingQuery();
   const [createContact, {isLoading}] = useCreateContactMutation()
   
 
@@ -35,7 +38,14 @@ const ContactForm = () => {
 
   const onSubmit = async (data: ContactFormData) => {
     try {
-      await createContact(data).unwrap()
+      const res = await createContact(data).unwrap();
+      const createdId = (res as { data?: { id?: string } })?.data?.id;
+      trackContact(appSetting?.tracking, createdId, data.subject, {
+        fullName: data.fullName,
+        email: data.email,
+        phone: data.phone,
+        country: "bd",
+      });
       toast.success("Message sent successfully!");
       reset();
 

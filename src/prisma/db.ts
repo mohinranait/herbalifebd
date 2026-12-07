@@ -70,7 +70,20 @@ const globalForDb = globalThis as unknown as {
   __contractHash?: string;
 };
 
-const currentContractHash = (contractJson as any)?.profileHash || "initial";
+const contractMeta = contractJson as {
+  profileHash?: string;
+  storage?: { storageHash?: string };
+  execution?: { executionHash?: string };
+};
+
+const currentContractHash =
+  [
+    contractMeta?.storage?.storageHash,
+    contractMeta?.execution?.executionHash,
+    contractMeta?.profileHash,
+  ]
+    .filter(Boolean)
+    .join(":") || "initial";
 
 if (!globalForDb.__mongoClient || globalForDb.__contractHash !== currentContractHash) {
   globalForDb.__mongoClient = mongo({

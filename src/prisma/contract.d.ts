@@ -22,7 +22,7 @@ import type {
 } from '@prisma/orm-mongo/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'bd9448d3484d4272b8b1046166e1c5f193fa4f0a1700ea544439f910785cc509'>;
+  StorageHashBase<'f9f039be79ac6a2321f58e8c5cc63723d7f9fa93d54aa236aba6fff1da9bb146'>;
 export type ExecutionHash =
   ExecutionHashBase<'1c0dfe3a6c1d3bb5477e1a8299b10be2909cb255a024b7bea56b2702c745892c'>;
 export type ProfileHash =
@@ -123,6 +123,7 @@ export namespace Models {
     tax: FieldOutputTypes['__unbound__']['AppSetting']['tax'];
     themeColor: FieldOutputTypes['__unbound__']['AppSetting']['themeColor'];
     timezone: FieldOutputTypes['__unbound__']['AppSetting']['timezone'];
+    tracking: FieldOutputTypes['__unbound__']['AppSetting']['tracking'];
     updatedAt: FieldOutputTypes['__unbound__']['AppSetting']['updatedAt'];
     readonly [RelationKeys]?: never;
   };
@@ -623,6 +624,18 @@ type ContractBase = Omit<
                     };
                     readonly themeColor: { readonly bsonType: readonly ['null', 'string'] };
                     readonly timezone: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly tracking: {
+                      readonly bsonType: readonly [
+                        'object',
+                        'array',
+                        'string',
+                        'double',
+                        'int',
+                        'long',
+                        'bool',
+                        'null',
+                      ];
+                    };
                     readonly updatedAt: { readonly bsonType: 'date' };
                   };
                   readonly required: readonly ['_id', 'createdAt', 'updatedAt'];
@@ -1797,6 +1810,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
+              readonly tracking: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -1836,6 +1853,7 @@ type ContractBase = Omit<
                 readonly tax: { readonly field: 'tax' };
                 readonly themeColor: { readonly field: 'themeColor' };
                 readonly timezone: { readonly field: 'timezone' };
+                readonly tracking: { readonly field: 'tracking' };
                 readonly updatedAt: { readonly field: 'updatedAt' };
               };
             };
