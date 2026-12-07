@@ -24,29 +24,32 @@ const ShippingTab = ({ shipping, onChange }: Props) => {
 
   return (
     <>
-      {/* <Card className='py-5'>
+      <Card className='py-5'>
         <CardHeader>
           <CardTitle>Default Shipping Rates</CardTitle>
+          <CardDescription>Configure fallback delivery fee and minimum order amount for free shipping (0 = disabled)</CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-6">
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div className="space-y-2">
             <Label>Default Shipping Fee (৳)</Label>
             <Input
               type="number"
-              value={shipping.defaultShippingFee}
-              onChange={(e) => onChange('shipping.defaultShippingFee', Number(e.target.value))}
+              min={0}
+              value={shipping.defaultShippingFee ?? 0}
+              onChange={(e) => onChange('shipping.defaultShippingFee', Math.max(0, Number(e.target.value) || 0))}
             />
           </div>
           <div className="space-y-2">
             <Label>Free Shipping Threshold (৳)</Label>
             <Input
               type="number"
-              value={shipping.freeShippingThreshold}
-              onChange={(e) => onChange('shipping.freeShippingThreshold', Number(e.target.value))}
+              min={0}
+              value={shipping.freeShippingThreshold ?? 0}
+              onChange={(e) => onChange('shipping.freeShippingThreshold', Math.max(0, Number(e.target.value) || 0))}
             />
           </div>
         </CardContent>
-      </Card> */}
+      </Card>
 
       <Card className='py-5'>
         <CardHeader>

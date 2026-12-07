@@ -1,13 +1,14 @@
 'use client';
 import { IProduct } from "@/redux/service/products/type";
-import { ArrowRight, ShoppingCart, Star } from "lucide-react";
+import { ArrowRight, Heart, ShoppingCart, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { CURRENCY } from "@/lib/envSecret";
 import { cn } from "@/lib/utils";
 import { ICartItem } from "@/redux/service/orders/type";
-import { useAppDispatch } from "@/hooks/hooks";
+import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { addToCart } from "@/redux/features/cartSlice";
+import { toggleWishlist } from "@/redux/features/wishlistSlice";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import findProductImage from "@/hooks/useFindProductImage";
@@ -26,6 +27,8 @@ const ProductCard = ({ product }: Props) => {
   const dispatch = useAppDispatch();
   const router = useRouter();
   const { data: appSetting } = useGetAppSettingQuery();
+  const wishlistItems = useAppSelector((state) => state.wishlist?.items || []);
+  const isWishlisted = Boolean(product?.id && wishlistItems.some((w) => w.id === product.id));
   const {
     name,
     slug,
@@ -49,7 +52,7 @@ const ProductCard = ({ product }: Props) => {
       e.stopPropagation();
     }
 
-    if (product.productType !== 'single' && product.selectedAttributes && product.selectedAttributes.length > 0) {
+    if (product.productType !== 'single') {
       router.push(`/products/${product?.slug}`);
       return;
     }
@@ -66,6 +69,8 @@ const ProductCard = ({ product }: Props) => {
       salePrice: (singleProductPrice?.finalPrice || 0),
       productImage: productImage,
       freeShipping: Boolean(product?.isFreeShipping),
+      maxStock: product?.stock ?? null,
+      trackStock: product?.trackStock !== false,
       categoryName: typeof product.category === "object" ? product.category?.name : undefined,
       brandName: typeof brand === "object" ? brand?.name : undefined,
     };
@@ -137,7 +142,7 @@ const ProductCard = ({ product }: Props) => {
   };
 
   const hoverImage = getHoverImage();
-  const isStockOut = (product.stock ?? 0) === 0;
+  const isStockOut = product.trackStock !== false && (product.stock ?? 0) <= 0;
   const discountAmount = getOfferAmount();
   const discountPercent = getDiscountPercentage();
 
@@ -249,7 +254,28 @@ const ProductCard = ({ product }: Props) => {
       </div>
 
       {/* Action Buttons Row */}
-      <div className="flex items-center gap-2 pt-1 mt-auto">
+      <div className="flex items-center gap-1.5 pt-1 mt-auto">
+        {appSetting?.features?.wishlist !== false && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dispatch(toggleWishlist(product));
+              toast.success(isWishlisted ? "উইশলিস্ট থেকে সরানো হয়েছে" : "উইশলিস্টে যোগ করা হয়েছে");
+            }}
+            title={isWishlisted ? "উইশলিস্ট থেকে সরান" : "উইশলিস্টে রাখুন"}
+            className={cn(
+              "h-9 w-9 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
+              isWishlisted
+                ? "border-rose-300 bg-rose-50 text-rose-500"
+                : "border-slate-200 text-slate-500 hover:border-rose-300 hover:text-rose-500 hover:bg-rose-50"
+            )}
+          >
+            <Heart className={cn("w-4 h-4", isWishlisted && "fill-rose-500")} />
+          </button>
+        )}
+
         {/* Cart Icon Button */}
         <button
           type="button"

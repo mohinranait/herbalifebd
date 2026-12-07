@@ -1,4 +1,6 @@
 import { productSchema } from "@/components/validations/product";
+import { computeEffectivePrice } from "@/lib/pricing";
+import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -10,9 +12,9 @@ export async function GET(
     const { id } = await params;
     const product = await db.orm.public.Product
       .where({ id })
-      .include("category", (c: any) => c.select("id", "name", "slug"))
-      .include("brand", (b: any) => b.select("id", "name", "slug"))
-      .include("variations", (v: any) => v.all())
+      .include("category", (c: OrmIncludeBuilder) => c.select("id", "name", "slug"))
+      .include("brand", (b: OrmIncludeBuilder) => b.select("id", "name", "slug"))
+      .include("variations", (v: OrmIncludeBuilder) => v.all())
       .first();
 
     if (!product) {
@@ -20,9 +22,9 @@ export async function GET(
     }
 
     return NextResponse.json({ data: product });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || "Internal Server Error" },
+      { error: getErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -64,7 +66,7 @@ export async function PATCH(
     if (slug && slug !== existingProduct.slug) {
       const duplicate = await db.orm.public.Product
         .where({ slug })
-        .where((p: any) => p.id.neq(id))
+        .where((p: OrmFieldAccessor) => p.id.neq(id))
         .first();
 
       if (duplicate) {
@@ -79,16 +81,45 @@ export async function PATCH(
     }
 
     const { productType, variations, stock, categoryId, brandId, category, brand } = body;
-    let productStock = stock !== undefined ? stock : existingProduct.stock;
+    let productStock = stock !== undefined ? Number(stock) || 0 : existingProduct.stock;
     if (productType === "variant" && Array.isArray(variations)) {
       productStock = variations.reduce(
-        (acc: number, varient: { stock: number }) => acc + (varient.stock || 0),
+        (acc: number, varient: { stock: number }) => acc + (Number(varient.stock) || 0),
         0
       );
     }
 
     const catId = categoryId || (typeof category === "object" ? category?.id : category) || existingProduct.categoryId;
     const brId = brandId || (typeof brand === "object" ? brand?.id : brand) || existingProduct.brandId;
+
+    const nextType = productType !== undefined ? productType : existingProduct.productType;
+    const nextPrice = body.price !== undefined ? parseFloat(body.price) : existingProduct.price;
+    const nextDiscountPrice =
+      body.discountPrice !== undefined ? parseFloat(body.discountPrice) : existingProduct.discountPrice;
+    const nextDiscountPercent =
+      body.discountParcent !== undefined
+        ? parseFloat(body.discountParcent)
+        : existingProduct.discountParcent;
+
+    let computedEffectivePrice = existingProduct.effectivePrice;
+    if (nextType === "variant" && Array.isArray(variations) && variations.length > 0) {
+      computedEffectivePrice = Math.min(
+        ...variations.map(
+          (v: { price?: number | string | null; offerPriceFixed?: number | string | null; offerPriceParcent?: number | string | null }) =>
+            computeEffectivePrice(
+              Number(v.price) || 0,
+              Number(v.offerPriceFixed) || 0,
+              Number(v.offerPriceParcent) || 0
+            ).finalPrice
+        )
+      );
+    } else if (nextType !== "variant") {
+      computedEffectivePrice = computeEffectivePrice(
+        nextPrice,
+        nextDiscountPrice,
+        nextDiscountPercent
+      ).finalPrice;
+    }
 
     await db.orm.public.Product.where({ id }).update({
       name: body.name !== undefined ? body.name : existingProduct.name,
@@ -98,11 +129,12 @@ export async function PATCH(
       description: body.description !== undefined ? body.description : existingProduct.description,
       thumbnail: body.thumbnail !== undefined ? body.thumbnail : existingProduct.thumbnail,
       gallery: Array.isArray(body.gallery) ? body.gallery : existingProduct.gallery,
-      price: body.price !== undefined ? parseFloat(body.price) : existingProduct.price,
-      discountPrice: body.discountPrice !== undefined ? parseFloat(body.discountPrice) : existingProduct.discountPrice,
-      discountParcent: body.discountParcent !== undefined ? parseFloat(body.discountParcent) : existingProduct.discountParcent,
+      price: nextPrice,
+      discountPrice: nextDiscountPrice,
+      discountParcent: nextDiscountPercent,
+      effectivePrice: computedEffectivePrice,
       costPrice: body.costPrice !== undefined && body.costPrice !== "" ? parseFloat(body.costPrice) : existingProduct.costPrice,
-      productType: productType !== undefined ? productType : existingProduct.productType,
+      productType: nextType,
       selectedAttributes: body.selectedAttributes !== undefined ? body.selectedAttributes : existingProduct.selectedAttributes,
       categoryId: catId,
       brandId: brId,
@@ -118,11 +150,25 @@ export async function PATCH(
       isDelete: body.isDelete !== undefined ? Boolean(body.isDelete) : existingProduct.isDelete,
     });
 
-    // Update variations if provided
+    // Preserve existing ProductVariation IDs so Cart & OrderItem references never break
     if (Array.isArray(variations)) {
-      await db.orm.public.ProductVariation.where({ productId: id }).deleteAll();
+      const existingVars = (await db.orm.public.ProductVariation.where({
+        productId: id,
+      }).all()) as Array<{ id: string; name?: string | null }>;
+
+      const byId = new Map(existingVars.map((ev) => [String(ev.id), ev]));
+      const byName = new Map(existingVars.map((ev) => [String(ev.name || ""), ev]));
+      const keptIds = new Set<string>();
+
       for (const v of variations) {
-        await db.orm.public.ProductVariation.create({
+        const candidateId = v.variationId || v.id;
+        let matched = candidateId ? byId.get(String(candidateId)) : undefined;
+        if (!matched || keptIds.has(String(matched.id))) {
+          const byNameMatch = byName.get(String(v.name || ""));
+          matched = byNameMatch && !keptIds.has(String(byNameMatch.id)) ? byNameMatch : undefined;
+        }
+
+        const payload = {
           productId: id,
           name: v.name || "",
           price: v.price ? parseFloat(v.price) : 0,
@@ -136,15 +182,28 @@ export async function PATCH(
           images: Array.isArray(v.images) ? v.images : [],
           attributeConfig: v.attributeConfig || null,
           isDefault: Boolean(v.isDefault),
-        });
+        };
+
+        if (matched) {
+          keptIds.add(String(matched.id));
+          await db.orm.public.ProductVariation.where({ id: matched.id }).update(payload);
+        } else {
+          await db.orm.public.ProductVariation.create(payload);
+        }
+      }
+
+      for (const ev of existingVars) {
+        if (!keptIds.has(String(ev.id))) {
+          await db.orm.public.ProductVariation.where({ id: ev.id }).delete();
+        }
       }
     }
 
     const updated = await db.orm.public.Product
       .where({ id })
-      .include("category", (c: any) => c.select("id", "name", "slug"))
-      .include("brand", (b: any) => b.select("id", "name", "slug"))
-      .include("variations", (v: any) => v.all())
+      .include("category", (c: OrmIncludeBuilder) => c.select("id", "name", "slug"))
+      .include("brand", (b: OrmIncludeBuilder) => b.select("id", "name", "slug"))
+      .include("variations", (v: OrmIncludeBuilder) => v.all())
       .first();
 
     return NextResponse.json(
@@ -155,12 +214,12 @@ export async function PATCH(
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Update Product Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );
@@ -185,6 +244,7 @@ export async function DELETE(
       );
     }
 
+    await db.orm.public.ProductVariation.where({ productId: id }).deleteAll();
     await db.orm.public.Product.where({ id }).delete();
 
     return NextResponse.json(
@@ -195,12 +255,12 @@ export async function DELETE(
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Delete Product Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );

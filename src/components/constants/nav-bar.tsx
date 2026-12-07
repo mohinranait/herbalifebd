@@ -164,6 +164,11 @@ export const sidebarData: SidebarData = {
               url: "/admin/comments",
               icon: MessageSquare,
             },
+            {
+              title: "Product Q&A",
+              url: "/admin/questions",
+              icon: HelpCircle,
+            },
           ],
         },
         {
@@ -174,6 +179,11 @@ export const sidebarData: SidebarData = {
               title: "All Orders",
               url: "/admin/orders",
               icon: ShoppingCart,
+            },
+            {
+              title: "Coupons",
+              url: "/admin/coupons",
+              icon: Tag,
             },
           ],
         },

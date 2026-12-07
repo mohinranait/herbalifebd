@@ -31,7 +31,7 @@ const PUBLIC_READ = ['setting', 'categories', 'brands', 'sliders', 'faqs', 'site
 // Things a visitor (guest checkout included) is allowed to submit
 const PUBLIC_CREATE = ['orders', 'request-quote'];
 
-type ApiAccess = 'public' | 'self' | 'admin';
+type ApiAccess = 'public' | 'auth' | 'self' | 'admin';
 
 function apiAccess(method: string, segments: string[]): ApiAccess {
   const [resource, id, ...rest] = segments;
@@ -39,8 +39,8 @@ function apiAccess(method: string, segments: string[]): ApiAccess {
   if (method === 'GET' && PUBLIC_READ.includes(resource)) return 'public';
   if (method === 'POST' && PUBLIC_CREATE.includes(resource) && !id) return 'public';
 
-  // A single order by id: order success page and the customer's order details
-  if (method === 'GET' && resource === 'orders' && id && rest.length === 0) return 'public';
+  // A single order by id: requires login (owner or admin verified in route handler)
+  if (method === 'GET' && resource === 'orders' && id && rest.length === 0) return 'auth';
 
   // A customer reading or updating their own profile
   if (resource === 'users' && id && rest.length === 0 && ['GET', 'PATCH', 'PUT'].includes(method)) return 'self';
@@ -63,6 +63,7 @@ async function guardAdminApi(request: NextRequest) {
   const user = await readToken(request);
   if (!user) return deny(401);
   if (user.role === 'Admin') return NextResponse.next();
+  if (access === 'auth') return NextResponse.next();
   if (access === 'self' && user.id && user.id === segments[1]) return NextResponse.next();
 
   return deny(403);

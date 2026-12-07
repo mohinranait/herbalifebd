@@ -53,15 +53,16 @@ export async function GET(req: Request) {
       query = query.where({ isDeleted: false });
     }
 
-    const totalOrders: number = await query.count();
-
-    const orders = (await query
-      .include("user", (u: PrismaIncludeQuery) => u.select("id", "name", "phone"))
-      .include("items", (i: PrismaIncludeQuery) => i.all())
-      .orderBy((o: OrderSortExpr) => o.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all()) as unknown[];
+    const [totalOrders, orders] = (await Promise.all([
+      query.count(),
+      query
+        .include("user", (u: PrismaIncludeQuery) => u.select("id", "name", "phone"))
+        .include("items", (i: PrismaIncludeQuery) => i.all())
+        .orderBy((o: OrderSortExpr) => o.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+    ])) as [number, unknown[]];
 
     const formattedOrders = orders.map((order) =>
       formatOrderForUI(order as Record<string, unknown>)

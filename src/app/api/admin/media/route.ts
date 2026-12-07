@@ -79,13 +79,14 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get("limit") || "10");
     const skip = (page - 1) * limit;
 
-    const total = await db.orm.public.Media.count();
-
-    const medias = await db.orm.public.Media
-      .orderBy((m: any) => m.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
+    const [total, medias] = await Promise.all([
+      db.orm.public.Media.count(),
+      db.orm.public.Media
+        .orderBy((m: { createdAt: { desc: () => unknown } }) => m.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+    ]);
 
 
     return NextResponse.json({

@@ -1,4 +1,5 @@
 import { db } from "@/prisma/db";
+import { OrmFieldAccessor, OrmIncludeBuilder } from "@/lib/orm-types";
 
 /**
  * Profit & loss report.
@@ -88,24 +89,114 @@ function inRange(date: Date, from: Date | null, to: Date | null) {
   return true;
 }
 
+type ProfitOrderItemRow = {
+  productId: string;
+  variationId?: string | null;
+  productName: string;
+  productSlug: string;
+  productImage?: string | null;
+  quantity?: number | null;
+  salePrice?: number | null;
+  costPrice?: number | null;
+};
+
+type ProfitOrderRow = {
+  id: string;
+  deliveredAt?: string | Date | null;
+  createdAt: string | Date;
+  discount?: number | null;
+  couponDiscount?: number | null;
+  isDeleted?: boolean | null;
+  items?: ProfitOrderItemRow[];
+};
+
+type CostRow = {
+  id: string;
+  costPrice?: number | null;
+};
+
+type ExpenseRow = {
+  amount?: number | null;
+  date: string | Date;
+  category?: string | null;
+};
+
 export async function buildProfitReport(from: Date | null, to: Date | null): Promise<ProfitReport> {
-  const [orders, products, variations, expenses] = await Promise.all([
-    db.orm.orders.where({ orderStatus: "DELIVERED" }).include("items").all(),
-    db.orm.products.select("id", "costPrice").all(),
-    db.orm.product_variations.select("id", "costPrice").all(),
-    db.orm.expenses.all(),
-  ]);
+  let orderQuery = db.orm.public.Order
+    .where({ orderStatus: "DELIVERED" })
+    .where((o: OrmFieldAccessor) => o.isDeleted.ne(true));
+
+  if (from) {
+    orderQuery = orderQuery.where((o: OrmFieldAccessor) =>
+      o.$or(
+        o.deliveredAt.gte(from),
+        o.$and(o.deliveredAt.isNull(), o.createdAt.gte(from))
+      )
+    );
+  }
+  if (to) {
+    orderQuery = orderQuery.where((o: OrmFieldAccessor) =>
+      o.$or(
+        o.deliveredAt.lte(to),
+        o.$and(o.deliveredAt.isNull(), o.createdAt.lte(to))
+      )
+    );
+  }
+
+  let expenseQuery = db.orm.public.Expense;
+  if (from) {
+    expenseQuery = expenseQuery.where((e: OrmFieldAccessor) => e.date.gte(from));
+  }
+  if (to) {
+    expenseQuery = expenseQuery.where((e: OrmFieldAccessor) => e.date.lte(to));
+  }
+
+  const [orders, expenses] = (await Promise.all([
+    orderQuery
+      .select("id", "deliveredAt", "createdAt", "discount", "couponDiscount", "isDeleted")
+      .include("items", (i: OrmIncludeBuilder) => i.all())
+      .all(),
+    expenseQuery.select("amount", "date", "category").all(),
+  ])) as [ProfitOrderRow[], ExpenseRow[]];
+
+  // Only look up fallback costs for products/variations whose order items lack recorded costPrice
+  const missingProductIds = new Set<string>();
+  const missingVariationIds = new Set<string>();
+  for (const order of orders) {
+    if (order.isDeleted) continue;
+    const soldAt = new Date(order.deliveredAt || order.createdAt);
+    if (!inRange(soldAt, from, to)) continue;
+    for (const item of Array.isArray(order.items) ? order.items : []) {
+      if (item.costPrice === null || item.costPrice === undefined) {
+        if (item.productId) missingProductIds.add(String(item.productId));
+        if (item.variationId) missingVariationIds.add(String(item.variationId));
+      }
+    }
+  }
+
+  const [products, variations] = (await Promise.all([
+    missingProductIds.size > 0
+      ? db.orm.public.Product.where((p: OrmFieldAccessor) => p.id.in([...missingProductIds]))
+          .select("id", "costPrice")
+          .all()
+      : Promise.resolve([]),
+    missingVariationIds.size > 0
+      ? db.orm.public.ProductVariation.where((v: OrmFieldAccessor) => v.id.in([...missingVariationIds]))
+          .select("id", "costPrice")
+          .all()
+      : Promise.resolve([]),
+  ])) as [CostRow[], CostRow[]];
 
   const productCost = new Map<string, number>();
-  for (const p of products as any[]) {
+  for (const p of products) {
     if (p.costPrice !== null && p.costPrice !== undefined) productCost.set(String(p.id), p.costPrice);
   }
   const variationCost = new Map<string, number>();
-  for (const v of variations as any[]) {
+  for (const v of variations) {
     if (v.costPrice !== null && v.costPrice !== undefined) variationCost.set(String(v.id), v.costPrice);
   }
 
-  const resolveCost = (item: any): { cost: number; source: CostSource } => {
+  const resolveCost = (item: ProfitOrderItemRow): { cost: number; source: CostSource } => {
     if (item.costPrice !== null && item.costPrice !== undefined) {
       return { cost: item.costPrice, source: "recorded" };
     }
@@ -130,13 +221,13 @@ export async function buildProfitReport(from: Date | null, to: Date | null): Pro
     return row;
   };
 
-  for (const order of orders as any[]) {
+  for (const order of orders) {
     if (order.isDeleted) continue;
 
     const soldAt = new Date(order.deliveredAt || order.createdAt);
     if (!inRange(soldAt, from, to)) continue;
 
-    const items: any[] = Array.isArray(order.items) ? order.items : [];
+    const items: ProfitOrderItemRow[] = Array.isArray(order.items) ? order.items : [];
     const itemsValue = items.reduce((sum, item) => sum + (item.salePrice || 0) * (item.quantity || 0), 0);
     const orderDiscount = Math.max(order.discount || 0, order.couponDiscount || 0);
 
@@ -185,7 +276,7 @@ export async function buildProfitReport(from: Date | null, to: Date | null): Pro
   }
 
   const expenseCategories = new Map<string, number>();
-  for (const expense of expenses as any[]) {
+  for (const expense of expenses) {
     const spentAt = new Date(expense.date);
     if (!inRange(spentAt, from, to)) continue;
     const amount = expense.amount || 0;

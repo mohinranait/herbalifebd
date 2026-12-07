@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /**  Variation Schema */
 const variationSchema = z.object({
+  id: z.string().optional(),
+  variationId: z.string().optional(),
   name: z.string().min(1, "Variation name is required"),
 
   price: z.coerce.number().min(0),

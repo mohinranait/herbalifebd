@@ -32,6 +32,10 @@
       "model": "Contact",
       "namespace": "__unbound__"
     },
+    "coupons": {
+      "model": "Coupon",
+      "namespace": "__unbound__"
+    },
     "expenses": {
       "model": "Expense",
       "namespace": "__unbound__"
@@ -50,6 +54,10 @@
     },
     "orders": {
       "model": "Order",
+      "namespace": "__unbound__"
+    },
+    "product_questions": {
+      "model": "ProductQuestion",
       "namespace": "__unbound__"
     },
     "product_variations": {
@@ -1184,6 +1192,146 @@
               }
             }
           },
+          "Coupon": {
+            "fields": {
+              "code": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "description": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "discountType": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "discountValue": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/double@1",
+                  "kind": "scalar"
+                }
+              },
+              "expiresAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
+              "isActive": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "maxDiscount": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/double@1",
+                  "kind": "scalar"
+                }
+              },
+              "minOrderAmount": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/double@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "usageLimit": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/int32@1",
+                  "kind": "scalar"
+                }
+              },
+              "usedCount": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/int32@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "collection": "coupons",
+              "fields": {
+                "code": {
+                  "field": "code"
+                },
+                "createdAt": {
+                  "field": "createdAt"
+                },
+                "description": {
+                  "field": "description"
+                },
+                "discountType": {
+                  "field": "discountType"
+                },
+                "discountValue": {
+                  "field": "discountValue"
+                },
+                "expiresAt": {
+                  "field": "expiresAt"
+                },
+                "id": {
+                  "field": "_id"
+                },
+                "isActive": {
+                  "field": "isActive"
+                },
+                "maxDiscount": {
+                  "field": "maxDiscount"
+                },
+                "minOrderAmount": {
+                  "field": "minOrderAmount"
+                },
+                "updatedAt": {
+                  "field": "updatedAt"
+                },
+                "usageLimit": {
+                  "field": "usageLimit"
+                },
+                "usedCount": {
+                  "field": "usedCount"
+                }
+              }
+            }
+          },
           "Expense": {
             "fields": {
               "amount": {
@@ -2096,6 +2244,13 @@
                   "kind": "scalar"
                 }
               },
+              "effectivePrice": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/double@1",
+                  "kind": "scalar"
+                }
+              },
               "gallery": {
                 "many": {
                   "elementNullable": false
@@ -2363,6 +2518,9 @@
                 "discountPrice": {
                   "field": "discountPrice"
                 },
+                "effectivePrice": {
+                  "field": "effectivePrice"
+                },
                 "gallery": {
                   "field": "gallery"
                 },
@@ -2437,6 +2595,126 @@
                 },
                 "weight": {
                   "field": "weight"
+                }
+              }
+            }
+          },
+          "ProductQuestion": {
+            "fields": {
+              "answer": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "answeredAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
+              "isPublished": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "productId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
+              "question": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
+              "userName": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "userPhone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "collection": "product_questions",
+              "fields": {
+                "answer": {
+                  "field": "answer"
+                },
+                "answeredAt": {
+                  "field": "answeredAt"
+                },
+                "createdAt": {
+                  "field": "createdAt"
+                },
+                "id": {
+                  "field": "_id"
+                },
+                "isPublished": {
+                  "field": "isPublished"
+                },
+                "productId": {
+                  "field": "productId"
+                },
+                "question": {
+                  "field": "question"
+                },
+                "updatedAt": {
+                  "field": "updatedAt"
+                },
+                "userId": {
+                  "field": "userId"
+                },
+                "userName": {
+                  "field": "userName"
+                },
+                "userPhone": {
+                  "field": "userPhone"
                 }
               }
             }
@@ -3976,6 +4254,115 @@
                 "validationLevel": "strict"
               }
             },
+            "coupons": {
+              "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "code"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "code_1",
+                  "unique": true
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "isActive"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "isActive_1_createdAt_1"
+                }
+              ],
+              "kind": "mongo-collection",
+              "validator": {
+                "jsonSchema": {
+                  "additionalProperties": false,
+                  "bsonType": "object",
+                  "properties": {
+                    "_id": {
+                      "bsonType": "objectId"
+                    },
+                    "code": {
+                      "bsonType": "string"
+                    },
+                    "createdAt": {
+                      "bsonType": "date"
+                    },
+                    "description": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "discountType": {
+                      "bsonType": "string"
+                    },
+                    "discountValue": {
+                      "bsonType": "double"
+                    },
+                    "expiresAt": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
+                    },
+                    "isActive": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
+                    },
+                    "maxDiscount": {
+                      "bsonType": [
+                        "null",
+                        "double"
+                      ]
+                    },
+                    "minOrderAmount": {
+                      "bsonType": [
+                        "null",
+                        "double"
+                      ]
+                    },
+                    "updatedAt": {
+                      "bsonType": "date"
+                    },
+                    "usageLimit": {
+                      "bsonType": [
+                        "null",
+                        "int"
+                      ]
+                    },
+                    "usedCount": {
+                      "bsonType": [
+                        "null",
+                        "int"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "_id",
+                    "code",
+                    "createdAt",
+                    "discountType",
+                    "discountValue",
+                    "updatedAt"
+                  ]
+                },
+                "kind": "mongo-validator",
+                "validationAction": "error",
+                "validationLevel": "strict"
+              }
+            },
             "expenses": {
               "indexes": [
                 {
@@ -4338,6 +4725,24 @@
                   "keys": [
                     {
                       "direction": 1,
+                      "field": "userId"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "isDeleted"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "userId_1_isDeleted_1_createdAt_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
                       "field": "orderStatus"
                     },
                     {
@@ -4356,6 +4761,24 @@
                   "keys": [
                     {
                       "direction": 1,
+                      "field": "orderStatus"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "isDeleted"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "deliveredAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "orderStatus_1_isDeleted_1_deliveredAt_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
                       "field": "isDeleted"
                     },
                     {
@@ -4365,6 +4788,66 @@
                   ],
                   "kind": "mongo-index",
                   "name": "isDeleted_1_createdAt_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "isDeleted"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "paymentMethod"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "isDeleted_1_paymentMethod_1_createdAt_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "isDeleted"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "paymentStatus"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "isDeleted_1_paymentStatus_1_createdAt_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "trackingNumber"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "trackingNumber_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "phone"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "phone_1_createdAt_1"
                 }
               ],
               "kind": "mongo-collection",
@@ -4562,6 +5045,96 @@
                     "totalItems",
                     "totalQuantity",
                     "updatedAt"
+                  ]
+                },
+                "kind": "mongo-validator",
+                "validationAction": "error",
+                "validationLevel": "strict"
+              }
+            },
+            "product_questions": {
+              "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "productId"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "isPublished"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "productId_1_isPublished_1_createdAt_1"
+                }
+              ],
+              "kind": "mongo-collection",
+              "validator": {
+                "jsonSchema": {
+                  "additionalProperties": false,
+                  "bsonType": "object",
+                  "properties": {
+                    "_id": {
+                      "bsonType": "objectId"
+                    },
+                    "answer": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "answeredAt": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
+                    },
+                    "createdAt": {
+                      "bsonType": "date"
+                    },
+                    "isPublished": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
+                    },
+                    "productId": {
+                      "bsonType": "objectId"
+                    },
+                    "question": {
+                      "bsonType": "string"
+                    },
+                    "updatedAt": {
+                      "bsonType": "date"
+                    },
+                    "userId": {
+                      "bsonType": [
+                        "null",
+                        "objectId"
+                      ]
+                    },
+                    "userName": {
+                      "bsonType": "string"
+                    },
+                    "userPhone": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "_id",
+                    "createdAt",
+                    "productId",
+                    "question",
+                    "updatedAt",
+                    "userName"
                   ]
                 },
                 "kind": "mongo-validator",
@@ -4911,6 +5484,88 @@
                   ],
                   "kind": "mongo-index",
                   "name": "status_1_isDelete_1_price_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "status"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "isDelete"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "effectivePrice"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "status_1_isDelete_1_effectivePrice_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "status"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "isDelete"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "discountPrice"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "status_1_isDelete_1_discountPrice_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "status"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "isDelete"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "discountParcent"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "status_1_isDelete_1_discountParcent_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "isDelete"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "totalSold"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "isDelete_1_totalSold_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "isDelete"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "stock"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "isDelete_1_stock_1"
                 }
               ],
               "kind": "mongo-collection",
@@ -4974,6 +5629,12 @@
                       ]
                     },
                     "discountPrice": {
+                      "bsonType": [
+                        "null",
+                        "double"
+                      ]
+                    },
+                    "effectivePrice": {
                       "bsonType": [
                         "null",
                         "double"
@@ -5445,6 +6106,20 @@
                   "kind": "mongo-index",
                   "name": "phone_1",
                   "unique": true
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "role"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "createdAt"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "role_1_createdAt_1"
                 }
               ],
               "kind": "mongo-collection",
@@ -5535,10 +6210,10 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "f9f039be79ac6a2321f58e8c5cc63723d7f9fa93d54aa236aba6fff1da9bb146"
+    "storageHash": "b75b0d53ef5e4f20bcd01f9a4e6d7222eb416b429db50a8f61839162eb7cf2fd"
   },
   "execution": {
-    "executionHash": "1c0dfe3a6c1d3bb5477e1a8299b10be2909cb255a024b7bea56b2702c745892c",
+    "executionHash": "f9b8fa12633fdf5f9373d82a69fa11cda8f2907de7e2b4de7bf54ca6e715580a",
     "mutations": {
       "defaults": [
         {
@@ -5729,6 +6404,32 @@
             "kind": "generator"
           },
           "ref": {
+            "entry": "coupons",
+            "field": "createdAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "coupons",
+            "field": "updatedAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
             "entry": "expenses",
             "field": "createdAt",
             "namespace": "__unbound__"
@@ -5823,6 +6524,32 @@
           },
           "ref": {
             "entry": "orders",
+            "field": "updatedAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "product_questions",
+            "field": "createdAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "product_questions",
             "field": "updatedAt",
             "namespace": "__unbound__"
           }

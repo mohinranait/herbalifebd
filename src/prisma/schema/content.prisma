@@ -80,3 +80,20 @@ model SiteTranslation {
 
   @@map("site_translations")
 }
+
+model ProductQuestion {
+  id          ObjectId           @id @map("_id")
+  productId   ObjectId
+  userId      ObjectId?
+  userName    String
+  userPhone   String?
+  question    String
+  answer      String?
+  answeredAt  Date?
+  isPublished Bool?
+  createdAt   temporal.CreatedAt
+  updatedAt   temporal.UpdatedAt
+
+  @@index([productId, isPublished, createdAt])
+  @@map("product_questions")
+}

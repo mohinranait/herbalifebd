@@ -18,7 +18,7 @@ import { useCreateOrderMutation } from "@/redux/service/orders";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
-import RightBar from "./components/RightBar";
+import RightBar, { AppliedCouponState } from "./components/RightBar";
 import PaymentMethod from "./components/PaymentMethod";
 import { TPaymentMethod } from "@/redux/service/orders/type";
 import { clearShoppingCarts } from "@/redux/features/cartSlice";
@@ -66,8 +66,11 @@ function CheckoutPageContent() {
     areaName: string;
     fee: number;
   } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(null);
 
-  const isShippingProduct = carts?.some((item) => item.freeShipping === false);
+  const isShippingProduct = carts?.some((item) => !item.freeShipping);
+  const freeShippingThreshold = Number(appSetting?.shipping?.freeShippingThreshold) || 0;
+  const qualifiesForFreeShipping = freeShippingThreshold > 0 && subtotal >= freeShippingThreshold;
 
   const paymentMethodss = useMemo(() => {
     const methods = appSetting?.paymentMethods as TPaymentMethodType;
@@ -101,8 +104,8 @@ function CheckoutPageContent() {
   }, [appSetting?.paymentMethods]);
 
   let deliveryCharge = 0;
-  if (isShippingProduct) {
-    deliveryCharge = zone ? zone?.fee : 0;
+  if (isShippingProduct && !qualifiesForFreeShipping) {
+    deliveryCharge = zone ? zone?.fee : (Number(appSetting?.shipping?.defaultShippingFee) || 0);
   }
 
   const zones = useMemo(() => {
@@ -174,10 +177,12 @@ function CheckoutPageContent() {
     const calculatedSubtotal =
       subtotal || carts.reduce((sum, c) => sum + (Number(c.salePrice) || 0) * (c.quantity || 1), 0);
 
+    const couponDiscount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, calculatedSubtotal) : 0;
+
     trackAddPaymentInfo(
       appSetting?.tracking,
       orderItems,
-      calculatedSubtotal + deliveryCharge,
+      Math.max(0, calculatedSubtotal - couponDiscount + deliveryCharge),
       data.payment?.method || "COD",
       {
         userId: user?.id || null,
@@ -192,6 +197,9 @@ function CheckoutPageContent() {
 
     const payload = {
       ...data,
+      coupon: appliedCoupon
+        ? { code: appliedCoupon.code, discountAmount: couponDiscount }
+        : undefined,
       userId: user?.id || null,
       items: carts,
       pricing: {
@@ -314,7 +322,7 @@ function CheckoutPageContent() {
                 <Separator />
 
                 {/* Delivery Zone */}
-                {isShippingProduct ? (
+                {isShippingProduct && !qualifiesForFreeShipping ? (
                   <div>
                     <Label className="text-xs font-semibold text-slate-700 mb-2.5 block">
                       ডেলিভারি এরিয়া বেছে নিন <span className="text-rose-500">*</span>
@@ -413,6 +421,9 @@ function CheckoutPageContent() {
                 selectedMethod={selectedMethod}
                 form={form}
                 isLoading={isLoading}
+                appliedCoupon={appliedCoupon}
+                onApplyCoupon={setAppliedCoupon}
+                couponEnabled={appSetting?.features?.couponSystem !== false}
               />
             </div>
           </div>

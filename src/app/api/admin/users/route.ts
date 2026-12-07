@@ -1,4 +1,5 @@
 import { db } from "@/prisma/db";
+import { getErrorMessage } from "@/lib/orm-types";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 
@@ -23,26 +24,25 @@ export async function GET(req: NextRequest) {
       collection = collection.where({ role });
     }
     if (search) {
-      collection = collection.where((u: any) => u.name.ilike(`%${search}%`));
+      collection = collection.where((u: { name: { ilike: (p: string) => unknown } }) =>
+        u.name.ilike(`%${search}%`)
+      );
     }
 
-    const total = await collection.count();
-
-    const users = await collection
-      .orderBy((u: any) => u.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
-
-    const sanitizedUsers = users.map((u: any) => {
-      const { password: _, ...rest } = u;
-      return rest;
-    });
+    const [total, users] = await Promise.all([
+      collection.count(),
+      collection
+        .select("id", "name", "phone", "role", "status", "createdAt", "updatedAt")
+        .orderBy((u: { createdAt: { desc: () => unknown } }) => u.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+    ]);
 
 
     return NextResponse.json({
       success: true,
-      data: sanitizedUsers,
+      data: users,
       meta: {
         total,
         page,
@@ -50,9 +50,9 @@ export async function GET(req: NextRequest) {
         totalPages: Math.ceil(total / limit) || 1,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { success: false, message: error?.message || "Error fetching users" },
+      { success: false, message: getErrorMessage(error, "Error fetching users") },
       { status: 500 }
     );
   }
@@ -89,7 +89,8 @@ export async function POST(req: NextRequest) {
       status: status || "Active",
     });
 
-    const { password: _, ...userWithoutPass } = user as any;
+    const { password: omittedPassword, ...userWithoutPass } = user as Record<string, unknown>;
+    void omittedPassword;
 
     return NextResponse.json(
       {
@@ -99,12 +100,12 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("User API Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );

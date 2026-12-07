@@ -1,10 +1,33 @@
 import { db } from "@/prisma/db";
+import { computeEffectivePrice } from "@/lib/pricing";
+import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { NextRequest, NextResponse } from "next/server";
+
+function computeProductEffectivePrice(
+  productType: string | undefined,
+  price: number | null | undefined,
+  discountPrice: number | null | undefined,
+  discountParcent: number | null | undefined,
+  variations: Array<{ price?: number | string | null; offerPriceFixed?: number | string | null; offerPriceParcent?: number | string | null }> | undefined
+): number {
+  if (productType === "variant" && Array.isArray(variations) && variations.length > 0) {
+    const prices = variations.map(
+      (v) =>
+        computeEffectivePrice(
+          Number(v.price) || 0,
+          Number(v.offerPriceFixed) || 0,
+          Number(v.offerPriceParcent) || 0
+        ).finalPrice
+    );
+    return Math.min(...prices);
+  }
+  return computeEffectivePrice(price, discountPrice, discountParcent).finalPrice;
+}
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { productType, variations, stock, categoryId, brandId, category, brand, ...rest } = body;
+    const { productType, variations, stock, categoryId, brandId, category, brand } = body;
 
     let productStock = stock || 0;
     if (productType === "variant" && Array.isArray(variations)) {
@@ -39,6 +62,13 @@ export async function POST(req: Request) {
       price: body.price !== undefined ? parseFloat(body.price) : null,
       discountPrice: body.discountPrice !== undefined ? parseFloat(body.discountPrice) : null,
       discountParcent: body.discountParcent !== undefined ? parseFloat(body.discountParcent) : null,
+      effectivePrice: computeProductEffectivePrice(
+        productType || "single",
+        body.price !== undefined ? parseFloat(body.price) : null,
+        body.discountPrice !== undefined ? parseFloat(body.discountPrice) : null,
+        body.discountParcent !== undefined ? parseFloat(body.discountParcent) : null,
+        variations
+      ),
       costPrice: body.costPrice !== undefined && body.costPrice !== "" ? parseFloat(body.costPrice) : null,
       productType: productType || "single",
       selectedAttributes: body.selectedAttributes || null,
@@ -82,21 +112,21 @@ export async function POST(req: Request) {
 
     const createdProduct = await db.orm.public.Product
       .where({ id: newProduct.id })
-      .include("variations", (v: any) => v.all())
-      .include("category", (c: any) => c.select("id", "name", "slug"))
-      .include("brand", (b: any) => b.select("id", "name", "slug"))
+      .include("variations", (v: OrmIncludeBuilder) => v.all())
+      .include("category", (c: OrmIncludeBuilder) => c.select("id", "name", "slug"))
+      .include("brand", (b: OrmIncludeBuilder) => b.select("id", "name", "slug"))
       .first();
 
     return NextResponse.json(
       { success: true, data: createdProduct },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Product create error:", error);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "Failed to create product",
+        error: getErrorMessage(error, "Failed to create product"),
       },
       { status: 400 }
     );
@@ -134,20 +164,20 @@ export async function GET(req: NextRequest) {
     }
 
     if (search) {
-      collection = collection.where((p: any) => p.name.ilike(`%${search}%`));
+      collection = collection.where((p: OrmFieldAccessor) => p.name.ilike(`%${search}%`));
     }
 
-    const total = await collection.count();
-
-    const products = await collection
-      .include("category", (c: any) => c.select("id", "name", "slug"))
-      .include("brand", (b: any) => b.select("id", "name", "slug"))
-      .include("variations", (v: any) => v.all())
-      .orderBy((p: any) => p.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
-
+    const [total, products] = await Promise.all([
+      collection.count(),
+      collection
+        .include("category", (c: OrmIncludeBuilder) => c.select("id", "name", "slug"))
+        .include("brand", (b: OrmIncludeBuilder) => b.select("id", "name", "slug"))
+        .include("variations", (v: OrmIncludeBuilder) => v.all())
+        .orderBy((p: OrmFieldAccessor) => p.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -159,10 +189,10 @@ export async function GET(req: NextRequest) {
         totalPages: Math.ceil(total / limit) || 1,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Product GET error:", error);
     return NextResponse.json(
-      { success: false, error: error?.message || "An unknown error occurred" },
+      { success: false, error: getErrorMessage(error, "An unknown error occurred") },
       { status: 500 }
     );
   }

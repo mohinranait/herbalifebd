@@ -1,14 +1,14 @@
 "use client";
 
 import { Button } from '@/components/ui/button';
-import { Eye, FileText, Loader2, Pen, Trash2 } from 'lucide-react';
+import { Eye, FileText, Loader2, Pen, RotateCcw, Trash2 } from 'lucide-react';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import DeleteAlert from '@/components/shared/DeleteAlert';
 import { useRouter } from 'next/navigation';
 import { IOrder } from '@/redux/service/orders/type';
 import Link from 'next/link';
-import { useDeleteOrderMutation } from '@/redux/service/orders';
+import { useDeleteOrderMutation, useSoftDeleteOrderMutation } from '@/redux/service/orders';
 import handleErrors, { ErrorResponse } from '@/lib/handle-error';
 import {
   Tooltip,
@@ -27,6 +27,17 @@ const CellAction = ({ data }: Props) => {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [deleteOrder, { isLoading: deleteLoading }] = useDeleteOrderMutation();
+  const [softDeleteOrder, { isLoading: restoreLoading }] = useSoftDeleteOrderMutation();
+
+  const handleRestoreOrder = async () => {
+    try {
+      await softDeleteOrder({ id: data.id, payload: { isDelete: false } }).unwrap();
+      toast.success("Order restored from trash");
+    } catch (error) {
+      console.error(error);
+      handleErrors(error as ErrorResponse);
+    }
+  };
 
   const handleEditAndRestore = () => {
     router.push(`/admin/order/${data?.id}?mode=edit`);
@@ -122,23 +133,47 @@ const CellAction = ({ data }: Props) => {
           </TooltipContent>
         </Tooltip>
 
-        {/* DELETE ORDER */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md"
-              onClick={() => setIsDeleteOpen(true)}
-            >
-              <Trash2 className="w-4 h-4" />
-              <span className="sr-only">Delete Order</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            <p>Delete Order</p>
-          </TooltipContent>
-        </Tooltip>
+        {/* DELETE / RESTORE ORDER */}
+        {data?.isDeleted ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={restoreLoading}
+                className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-md cursor-pointer"
+                onClick={handleRestoreOrder}
+              >
+                {restoreLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-4 h-4" />
+                )}
+                <span className="sr-only">Restore Order</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <p>Restore Order</p>
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md"
+                onClick={() => setIsDeleteOpen(true)}
+              >
+                <Trash2 className="w-4 h-4" />
+                <span className="sr-only">Delete Order</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <p>Delete Order</p>
+            </TooltipContent>
+          </Tooltip>
+        )}
 
         {/* DELETE CONFIRM MODAL */}
         <DeleteAlert
@@ -146,7 +181,7 @@ const CellAction = ({ data }: Props) => {
           setIsDeleteOpen={setIsDeleteOpen}
           callBack={handleDelete}
           isLoading={deleteLoading}
-          text="This order will be moved to trash. You cannot restore it later."
+          text="This order will be moved to Trash and any held stock will be returned."
           deleteType={`#${data?.invoiceNumber}`}
         />
       </div>

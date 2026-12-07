@@ -1,4 +1,5 @@
 import { brandSchema } from "@/components/validations/brands";
+import { getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -29,16 +30,19 @@ export async function GET(req: NextRequest) {
     }
 
     if (search) {
-      collection = collection.where((b: any) => b.name.ilike(`%${search}%`));
+      collection = collection.where((b: { name: { ilike: (p: string) => unknown } }) =>
+        b.name.ilike(`%${search}%`)
+      );
     }
 
-    const total = await collection.count();
-
-    const brands = await collection
-      .orderBy((b: any) => b.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
+    const [total, brands] = await Promise.all([
+      collection.count(),
+      collection
+        .orderBy((b: { createdAt: { desc: () => unknown } }) => b.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+    ]);
 
 
     return NextResponse.json({
@@ -52,10 +56,10 @@ export async function GET(req: NextRequest) {
         totalPages: Math.ceil(total / limit) || 1,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching brands:", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Error fetching brands" },
+      { success: false, message: getErrorMessage(error, "Error fetching brands") },
       { status: 500 }
     );
   }
@@ -109,12 +113,12 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Brand API Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );

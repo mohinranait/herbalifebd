@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
+import { acc } from "@prisma/orm-mongo/query-builder";
+import { MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { formatOrderForUI } from "@/lib/order-utils";
 import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
+import { CouponRecord, evaluateCoupon, normalizeCouponCode } from "@/lib/coupon";
+import { computeEffectivePrice } from "@/lib/pricing";
 import { trackServerEvent } from "@/lib/server-tracking";
 import { IOrderSummary } from "@/redux/service/orders/type";
 
@@ -15,8 +19,10 @@ type ProductRecord = {
   slug: string;
   price?: number | null;
   discountPrice?: number | null;
+  discountParcent?: number | null;
   costPrice?: number | null;
   stock?: number | null;
+  trackStock?: boolean | null;
   isFreeShipping?: boolean | null;
   productType?: string | null;
   thumbnail?: string | null;
@@ -31,6 +37,7 @@ type ProductVariationRecord = {
   name?: string | null;
   price?: number | null;
   offerPriceFixed?: number | null;
+  offerPriceParcent?: number | null;
   costPrice?: number | null;
   stock?: number | null;
   sku?: string | null;
@@ -87,10 +94,14 @@ type ShippingZone = { fee: number | string };
 
 type ShippingConfig = {
   defaultShippingFee?: number | string;
+  freeShippingThreshold?: number | string;
   shippingZones?: ShippingZone[];
 };
 
-type QueryFieldAccessor = Record<
+type QueryFieldAccessor = {
+  $or: (...exprs: unknown[]) => unknown;
+  $and: (...exprs: unknown[]) => unknown;
+} & Record<
   string,
   {
     ne: (val: unknown) => unknown;
@@ -100,6 +111,7 @@ type QueryFieldAccessor = Record<
     lte: (val: unknown) => unknown;
     ilike: (val: string) => unknown;
     like: (val: string) => unknown;
+    contains: (val: string) => unknown;
     desc: () => unknown;
     asc: () => unknown;
   }
@@ -173,15 +185,25 @@ export async function POST(req: Request) {
           throw new Error(`Variation not found for ${product.name}`);
         }
 
-        unitPrice = variation.price || 0;
-        unitDiscount = variation.offerPriceFixed || 0;
+        const computed = computeEffectivePrice(
+          variation.price,
+          variation.offerPriceFixed,
+          variation.offerPriceParcent
+        );
+        unitPrice = computed.originalPrice;
+        unitDiscount = computed.discountAmount;
         available = variation.stock || 0;
         if (variation.costPrice !== null && variation.costPrice !== undefined) {
           unitCost = variation.costPrice;
         }
       } else {
-        unitPrice = product.price || 0;
-        unitDiscount = product.discountPrice || 0;
+        const computed = computeEffectivePrice(
+          product.price,
+          product.discountPrice,
+          product.discountParcent
+        );
+        unitPrice = computed.originalPrice;
+        unitDiscount = computed.discountAmount;
         available = product.stock || 0;
       }
 
@@ -192,7 +214,7 @@ export async function POST(req: Request) {
 
       const stockKey = variation ? `v:${variation.id}` : `p:${product.id}`;
       const requestedSoFar = (requestedByStockKey.get(stockKey) || 0) + quantity;
-      if (available < requestedSoFar) {
+      if (product.trackStock !== false && available < requestedSoFar) {
         const label = variation ? `${product.name} (${variation.name || "Variant"})` : product.name;
         throw new Error(
           `Insufficient stock for ${label}. Available: ${available}, Requested: ${requestedSoFar}`
@@ -238,29 +260,60 @@ export async function POST(req: Request) {
     if (needsShipping) {
       const setting = await db.orm.public.AppSetting.first();
       const shipping = (setting?.shipping as ShippingConfig | undefined) || {};
-      const zoneFees: number[] = Array.isArray(shipping.shippingZones)
-        ? shipping.shippingZones
-            .map((zone: ShippingZone) => Number(zone.fee))
-            .filter((fee: number) => Number.isFinite(fee))
-        : [];
-      const requestedFee = Number(pricing?.shippingCharge);
+      const freeThreshold = Number(shipping.freeShippingThreshold) || 0;
 
-      if (zoneFees.length === 0) {
-        shippingCharge = Number(shipping.defaultShippingFee) || 0;
-      } else if (zoneFees.includes(requestedFee)) {
-        shippingCharge = requestedFee;
-      } else if (isAdmin && Number.isFinite(requestedFee) && requestedFee >= 0) {
-        shippingCharge = requestedFee;
+      if (freeThreshold > 0 && subtotal >= freeThreshold) {
+        shippingCharge = 0;
       } else {
-        throw new Error("Please select a delivery area");
+        const zoneFees: number[] = Array.isArray(shipping.shippingZones)
+          ? shipping.shippingZones
+              .map((zone: ShippingZone) => Number(zone.fee))
+              .filter((fee: number) => Number.isFinite(fee))
+          : [];
+        const requestedFee = Number(pricing?.shippingCharge);
+
+        if (zoneFees.length === 0) {
+          shippingCharge = Number(shipping.defaultShippingFee) || 0;
+        } else if (zoneFees.includes(requestedFee)) {
+          shippingCharge = requestedFee;
+        } else if (isAdmin && Number.isFinite(requestedFee) && requestedFee >= 0) {
+          shippingCharge = requestedFee;
+        } else {
+          throw new Error("Please select a delivery area");
+        }
       }
     }
 
+    const requestedCode = normalizeCouponCode(body.coupon?.code || "");
     const requestedDiscount = Number(body.coupon?.discountAmount) || 0;
-    const couponDiscount = isAdmin ? Math.min(Math.max(requestedDiscount, 0), subtotal) : 0;
-    const couponCode = isAdmin ? body.coupon?.code || "" : "";
+    let couponDiscount = 0;
+    let couponCode = "";
+    let appliedCoupon: CouponRecord | null = null;
 
-    const total = subtotal - couponDiscount + shippingCharge;
+    if (requestedCode) {
+      const couponDoc = (await db.orm.public.Coupon.where({
+        code: requestedCode,
+      }).first()) as CouponRecord | null;
+
+      if (couponDoc) {
+        const evalResult = evaluateCoupon(couponDoc, subtotal);
+        if (!evalResult.valid) {
+          throw new Error(evalResult.error);
+        }
+        couponDiscount = evalResult.discountAmount;
+        couponCode = evalResult.code;
+        appliedCoupon = couponDoc;
+      } else if (isAdmin) {
+        couponCode = requestedCode;
+        couponDiscount = Math.min(Math.max(requestedDiscount, 0), subtotal);
+      } else {
+        throw new Error("Invalid coupon code");
+      }
+    } else if (isAdmin && requestedDiscount > 0) {
+      couponDiscount = Math.min(requestedDiscount, subtotal);
+    }
+
+    const total = Math.max(0, subtotal - couponDiscount + shippingCharge);
 
     let invoiceNumber = "";
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -277,7 +330,8 @@ export async function POST(req: Request) {
     /* ---------------------------------------------------------------------- */
 
     for (const { product, variation, quantity } of prepared) {
-      if (variation) {
+      const trackStock = product.trackStock !== false;
+      if (variation && trackStock) {
         const freshVariation = (await db.orm.public.ProductVariation.first({
           id: variation.id,
         })) as ProductVariationRecord | null;
@@ -290,7 +344,7 @@ export async function POST(req: Request) {
         id: product.id,
       })) as (ProductRecord & { totalSold?: number }) | null;
       await db.orm.public.Product.where({ id: product.id }).update({
-        stock: Math.max(0, (freshProduct?.stock || 0) - quantity),
+        ...(trackStock ? { stock: Math.max(0, (freshProduct?.stock || 0) - quantity) } : {}),
         totalSold: (freshProduct?.totalSold || 0) + quantity,
       });
     }
@@ -328,9 +382,16 @@ export async function POST(req: Request) {
           orderId: createdOrder.id,
         });
       }
+
+      if (appliedCoupon) {
+        await db.orm.public.Coupon.where({ id: appliedCoupon.id }).update({
+          usedCount: (Number(appliedCoupon.usedCount) || 0) + 1,
+        });
+      }
     } catch (orderCreationError) {
       for (const { product, variation, quantity } of prepared) {
-        if (variation) {
+        const trackStock = product.trackStock !== false;
+        if (variation && trackStock) {
           const freshVariation = (await db.orm.public.ProductVariation.first({
             id: variation.id,
           })) as ProductVariationRecord | null;
@@ -342,7 +403,7 @@ export async function POST(req: Request) {
           id: product.id,
         })) as (ProductRecord & { totalSold?: number }) | null;
         await db.orm.public.Product.where({ id: product.id }).update({
-          stock: (freshProduct?.stock || 0) + quantity,
+          ...(trackStock ? { stock: (freshProduct?.stock || 0) + quantity } : {}),
           totalSold: Math.max(0, (freshProduct?.totalSold || 0) - quantity),
         });
       }
@@ -446,7 +507,14 @@ export async function GET(req: Request) {
 
     if (search) {
       const cleanSearch = search.replace(/^#/, "").trim();
-      query = query.where((o: QueryFieldAccessor) => o.invoiceNumber.ilike(`%${cleanSearch}%`));
+      query = query.where((o: QueryFieldAccessor) =>
+        o.$or(
+          o.invoiceNumber.contains(cleanSearch),
+          o.fullName.contains(cleanSearch),
+          o.phone.contains(cleanSearch),
+          o.trackingNumber.contains(cleanSearch)
+        )
+      );
     }
 
     if (date) {
@@ -459,26 +527,34 @@ export async function GET(req: Request) {
       }
     }
 
-    const totalOrders = await query.count();
+    const summaryPlan = db.query
+      .from("orders")
+      .match(MongoFieldFilter.neq("isDeleted", true))
+      .group((o) => ({
+        _id: o.orderStatus,
+        count: acc.count(),
+        revenue: acc.sum(o.total),
+      }))
+      .build();
 
-    const orders = await query
-      .include("items", (i: { all: () => unknown }) => i.all())
-      .include("user", (u: { select: (...args: string[]) => unknown }) => u.select("id", "name", "phone"))
-      .orderBy((o: QueryFieldAccessor) => o.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
+    const runtime = await db.runtime();
+    const [totalOrders, orders, summaryRows] = await Promise.all([
+      query.count(),
+      query
+        .include("items", (i: { all: () => unknown }) => i.all())
+        .include("user", (u: { select: (...args: string[]) => unknown }) => u.select("id", "name", "phone"))
+        .orderBy((o: QueryFieldAccessor) => o.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+      Promise.resolve(runtime.query(summaryPlan)).catch(() => []),
+    ]);
 
-    // Compute status summary and metrics for tabs and top stat cards
+    // Compute status summary and metrics from aggregated rows
     let summary: IOrderSummary | undefined = undefined;
     try {
-      const allActive = await db.orm.public.Order
-        .where((o: QueryFieldAccessor) => o.isDeleted.ne(true))
-        .select("orderStatus", "total")
-        .all();
-
       const summaryData: IOrderSummary = {
-        all: allActive.length,
+        all: 0,
         pending: 0,
         confirmed: 0,
         processing: 0,
@@ -489,13 +565,15 @@ export async function GET(req: Request) {
         totalRevenue: 0,
       };
 
-      for (const row of allActive) {
-        const s = String(row.orderStatus || "").toLowerCase() as keyof IOrderSummary;
-        if (s in summaryData && typeof summaryData[s] === "number") {
-          (summaryData[s] as number)++;
+      for (const row of summaryRows as Array<{ _id?: string | null; count?: number; revenue?: number }>) {
+        const cnt = Number(row.count) || 0;
+        summaryData.all += cnt;
+        const s = String(row._id || "").toLowerCase() as keyof IOrderSummary;
+        if (s in summaryData && typeof summaryData[s] === "number" && s !== "all" && s !== "totalRevenue") {
+          (summaryData[s] as number) += cnt;
         }
-        if (row.orderStatus === "DELIVERED") {
-          summaryData.totalRevenue += Number(row.total) || 0;
+        if (String(row._id || "").toUpperCase() === "DELIVERED") {
+          summaryData.totalRevenue += Number(row.revenue) || 0;
         }
       }
 

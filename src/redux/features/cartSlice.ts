@@ -63,12 +63,31 @@ const cartSlice = createSlice({
         isSameCartItem(item, cart)
       );
 
+      const clampToStock = (qty: number, item: ICartItem) => {
+        if (item.trackStock === false) return qty;
+        const limit = typeof item.maxStock === "number" && item.maxStock >= 0 ? item.maxStock : null;
+        return limit !== null ? Math.min(qty, Math.max(1, limit)) : qty;
+      };
+
       let updatedCart: ICartItem[];
       if (existingItemIndex > -1) {
         updatedCart = [...state.carts];
-        updatedCart[existingItemIndex].quantity += cart.quantity;
+        const current = updatedCart[existingItemIndex];
+        const mergedMeta: ICartItem = {
+          ...current,
+          maxStock: cart.maxStock ?? current.maxStock,
+          trackStock: cart.trackStock ?? current.trackStock,
+          freeShipping: cart.freeShipping ?? current.freeShipping,
+        };
+        updatedCart[existingItemIndex] = {
+          ...mergedMeta,
+          quantity: clampToStock(current.quantity + cart.quantity, mergedMeta),
+        };
       } else {
-        updatedCart = [...state.carts, cart];
+        updatedCart = [
+          ...state.carts,
+          { ...cart, quantity: clampToStock(cart.quantity, cart) },
+        ];
       }
       state.carts = updatedCart;
       state.totalItems = calculateTotalQuantity(state.carts);
@@ -113,7 +132,12 @@ const cartSlice = createSlice({
         if (quantity <= 0) {
           state.carts.splice(itemIndex, 1);
         } else {
-          state.carts[itemIndex].quantity = quantity;
+          const item = state.carts[itemIndex];
+          const limit =
+            item.trackStock !== false && typeof item.maxStock === "number" && item.maxStock >= 0
+              ? item.maxStock
+              : null;
+          state.carts[itemIndex].quantity = limit !== null ? Math.min(quantity, Math.max(1, limit)) : quantity;
         }
       }
 

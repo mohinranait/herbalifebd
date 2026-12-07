@@ -1,18 +1,9 @@
 import { db } from "@/prisma/db";
 import { formatOrderForUI } from "@/lib/order-utils";
-import { NextRequest, NextResponse } from "next/server";
-
-type QueryFieldAccessor = Record<
-  string,
-  {
-    ne: (val: unknown) => unknown;
-    neq: (val: unknown) => unknown;
-    eq: (val: unknown) => unknown;
-    gte: (val: unknown) => unknown;
-    lte: (val: unknown) => unknown;
-    desc: () => unknown;
-  }
->;
+import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
+import { acc, fn } from "@prisma/orm-mongo/query-builder";
+import { MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
+import { NextResponse } from "next/server";
 
 type LowStockItem = {
   id: string;
@@ -24,26 +15,143 @@ type LowStockItem = {
   status: "out_of_stock" | "low_stock";
 };
 
-export async function GET(req: NextRequest) {
+type DashboardProductRow = {
+  id: string;
+  name: string;
+  slug: string;
+  thumbnail?: string | null;
+  price?: number | null;
+  costPrice?: number | null;
+  stock?: number | null;
+  totalSold?: number | null;
+};
+
+export async function GET() {
   try {
+    const BD_OFFSET_MS = 6 * 60 * 60 * 1000;
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const bdNow = new Date(now.getTime() + BD_OFFSET_MS);
+    const startOfToday = new Date(
+      Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth(), bdNow.getUTCDate(), 0, 0, 0, 0) -
+        BD_OFFSET_MS
+    );
+    const startOfMonth = new Date(
+      Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth(), 1, 0, 0, 0, 0) - BD_OFFSET_MS
+    );
+    const runtime = await db.runtime();
 
-    // Fetch active non-deleted orders
-    const allOrders = await db.orm.public.Order
-      .where((o: QueryFieldAccessor) => o.isDeleted.ne(true))
-      .include("user", (u: { select: (...args: string[]) => unknown }) => u.select("id", "name", "phone"))
-      .include("items", (i: { all: () => unknown }) => i.all())
-      .orderBy((o: QueryFieldAccessor) => o.createdAt.desc())
-      .all();
+    const orderStatsPlan = db.query
+      .from("orders")
+      .match(MongoFieldFilter.neq("isDeleted", true))
+      .group((o) => ({
+        _id: o.orderStatus,
+        count: acc.count(),
+        revenue: acc.sum(o.total),
+        todayCount: acc.sum(
+          fn.cond(fn.gte(o.createdAt, fn.literal(startOfToday)).node, fn.literal(1), fn.literal(0))
+        ),
+        monthCount: acc.sum(
+          fn.cond(fn.gte(o.createdAt, fn.literal(startOfMonth)).node, fn.literal(1), fn.literal(0))
+        ),
+        todayRevenue: acc.sum(
+          fn.cond(fn.gte(o.createdAt, fn.literal(startOfToday)).node, o.total, fn.literal(0))
+        ),
+        monthRevenue: acc.sum(
+          fn.cond(fn.gte(o.createdAt, fn.literal(startOfMonth)).node, o.total, fn.literal(0))
+        ),
+      }))
+      .build();
 
-    // Sales & Order Metrics
+    const inventoryStatsPlan = db.query
+      .from("products")
+      .match(MongoFieldFilter.eq("isDelete", false))
+      .group((p) => {
+        const threshold = fn.literal(5);
+        return {
+          _id: null,
+          totalProducts: acc.count(),
+          outOfStock: acc.sum(
+            fn.cond(fn.gt(p.stock, fn.literal(0)).node, fn.literal(0), fn.literal(1))
+          ),
+          lowStock: acc.sum(
+            fn.cond(
+              fn.gt(p.stock, fn.literal(0)).node,
+              fn.cond(fn.lte(p.stock, threshold).node, fn.literal(1), fn.literal(0)),
+              fn.literal(0)
+            )
+          ),
+          inStock: acc.sum(
+            fn.cond(fn.gt(p.stock, threshold).node, fn.literal(1), fn.literal(0))
+          ),
+        };
+      })
+      .build();
+
+    const customerStatsPlan = db.query
+      .from("users")
+      .match(MongoFieldFilter.neq("role", "Admin"))
+      .group((u) => ({
+        _id: null,
+        total: acc.count(),
+        newThisMonth: acc.sum(
+          fn.cond(fn.gte(u.createdAt, fn.literal(startOfMonth)).node, fn.literal(1), fn.literal(0))
+        ),
+      }))
+      .build();
+
+    const expenseStatsPlan = db.query
+      .from("expenses")
+      .group((e) => ({
+        _id: null,
+        total: acc.sum(e.amount),
+        thisMonth: acc.sum(
+          fn.cond(fn.gte(e.date, fn.literal(startOfMonth)).node, e.amount, fn.literal(0))
+        ),
+      }))
+      .build();
+
+    // Execute all server-side aggregations + bounded top-6 queries in parallel
+    const [
+      orderStatusRows,
+      recentOrderDocs,
+      inventoryRows,
+      topProductDocs,
+      lowStockDocs,
+      customerRows,
+      expenseRows,
+    ] = await Promise.all([
+      runtime.query(orderStatsPlan),
+      db.orm.public.Order
+        .where((o: OrmFieldAccessor) => o.isDeleted.ne(true))
+        .include("user", (u: OrmIncludeBuilder) => u.select("id", "name", "phone"))
+        .include("items", (i: OrmIncludeBuilder) => i.all())
+        .orderBy((o: OrmFieldAccessor) => o.createdAt.desc())
+        .limit(6)
+        .all(),
+      runtime.query(inventoryStatsPlan),
+      db.orm.public.Product
+        .where({ isDelete: false })
+        .select("id", "name", "slug", "thumbnail", "price", "costPrice", "totalSold", "stock")
+        .orderBy((p: OrmFieldAccessor) => p.totalSold.desc())
+        .limit(6)
+        .all(),
+      db.orm.public.Product
+        .where({ isDelete: false })
+        .where((p: OrmFieldAccessor) => p.$or(p.stock.lte(5), p.stock.isNull()))
+        .select("id", "name", "slug", "thumbnail", "price", "stock")
+        .orderBy((p: OrmFieldAccessor) => p.stock.asc())
+        .limit(6)
+        .all(),
+      Promise.resolve(runtime.query(customerStatsPlan)).catch(() => []),
+      Promise.resolve(runtime.query(expenseStatsPlan)).catch(() => []),
+    ]);
+
+    // Sales & Order Metrics (aggregated on MongoDB)
+    let totalOrdersCount = 0;
     let totalSales = 0;
     let todaySales = 0;
     let thisMonthSales = 0;
     let deliveredCount = 0;
-
     let ordersToday = 0;
     let ordersThisMonth = 0;
 
@@ -57,129 +165,88 @@ export async function GET(req: NextRequest) {
       returned: 0,
     };
 
-    for (const order of allOrders) {
-      const oDate = new Date(order.createdAt);
-      const isToday = oDate >= startOfToday;
-      const isThisMonth = oDate >= startOfMonth;
+    for (const row of orderStatusRows as Array<{
+      _id?: string | null;
+      count?: number;
+      revenue?: number;
+      todayCount?: number;
+      monthCount?: number;
+      todayRevenue?: number;
+      monthRevenue?: number;
+    }>) {
+      const cnt = Number(row.count) || 0;
+      totalOrdersCount += cnt;
+      ordersToday += Number(row.todayCount) || 0;
+      ordersThisMonth += Number(row.monthCount) || 0;
 
-      if (isToday) ordersToday++;
-      if (isThisMonth) ordersThisMonth++;
-
-      const st = String(order.orderStatus || "PENDING").toLowerCase();
-      if (st in orderStatusCounts) {
-        orderStatusCounts[st]++;
+      const statusUpper = String(row._id || "PENDING").toUpperCase();
+      const statusLower = statusUpper.toLowerCase();
+      if (statusLower in orderStatusCounts) {
+        orderStatusCounts[statusLower] += cnt;
       }
 
-      if (order.orderStatus === "DELIVERED") {
-        const amt = Number(order.total) || 0;
-        totalSales += amt;
-        deliveredCount++;
-        if (isToday) todaySales += amt;
-        if (isThisMonth) thisMonthSales += amt;
+      if (statusUpper === "DELIVERED") {
+        totalSales += Number(row.revenue) || 0;
+        deliveredCount += cnt;
+        todaySales += Number(row.todayRevenue) || 0;
+        thisMonthSales += Number(row.monthRevenue) || 0;
       }
     }
 
     const averageOrderValue = deliveredCount > 0 ? Math.round(totalSales / deliveredCount) : 0;
 
-    // Fetch Products & Inventory
-    const allProducts = await db.orm.public.Product
-      .where({ isDelete: false })
-      .all();
+    // Inventory stats (aggregated on MongoDB)
+    const invSummary = (inventoryRows as Array<{
+      totalProducts?: number;
+      inStock?: number;
+      lowStock?: number;
+      outOfStock?: number;
+    }>)[0] || {};
 
-    let inStockCount = 0;
-    let lowStockCount = 0;
-    let outOfStockCount = 0;
-    const lowStockItems: LowStockItem[] = [];
+    const totalProductsCount = Number(invSummary.totalProducts) || 0;
+    const inStockCount = Number(invSummary.inStock) || 0;
+    const lowStockCount = Number(invSummary.lowStock) || 0;
+    const outOfStockCount = Number(invSummary.outOfStock) || 0;
 
-    for (const p of allProducts) {
+    const lowStockItems: LowStockItem[] = (lowStockDocs as DashboardProductRow[]).map((p) => {
       const s = Number(p.stock) || 0;
-      const threshold = Number(p.lowStockAlert) || 5;
-
-      if (s <= 0) {
-        outOfStockCount++;
-        if (lowStockItems.length < 6) {
-          lowStockItems.push({
-            id: p.id,
-            name: p.name,
-            slug: p.slug,
-            thumbnail: p.thumbnail,
-            price: Number(p.price) || 0,
-            stock: s,
-            status: "out_of_stock",
-          });
-        }
-      } else if (s <= threshold) {
-        lowStockCount++;
-        if (lowStockItems.length < 6) {
-          lowStockItems.push({
-            id: p.id,
-            name: p.name,
-            slug: p.slug,
-            thumbnail: p.thumbnail,
-            price: Number(p.price) || 0,
-            stock: s,
-            status: "low_stock",
-          });
-        }
-      } else {
-        inStockCount++;
-      }
-    }
-
-    // Top Selling Products
-    const topProducts = [...allProducts]
-      .sort((a, b) => (Number(b.totalSold) || 0) - (Number(a.totalSold) || 0))
-      .slice(0, 6)
-      .map((p) => ({
+      return {
         id: p.id,
         name: p.name,
         slug: p.slug,
         thumbnail: p.thumbnail,
         price: Number(p.price) || 0,
-        costPrice: Number(p.costPrice) || 0,
-        totalSold: Number(p.totalSold) || 0,
-        stock: Number(p.stock) || 0,
-      }));
+        stock: s,
+        status: s <= 0 ? "out_of_stock" : "low_stock",
+      };
+    });
 
-    // Customers Count
-    let totalCustomers = 0;
-    let newCustomersThisMonth = 0;
-    try {
-      const users = await db.orm.public.User.all();
-      for (const u of users) {
-        if (u.role === "User" || !u.role) {
-          totalCustomers++;
-          if (new Date(u.createdAt) >= startOfMonth) {
-            newCustomersThisMonth++;
-          }
-        }
-      }
-    } catch (uErr) {
-      console.error("Fetch users error:", uErr);
-    }
+    // Top Selling Products (already sorted & limited to 6 on MongoDB)
+    const topProducts = (topProductDocs as DashboardProductRow[]).map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      thumbnail: p.thumbnail,
+      price: Number(p.price) || 0,
+      costPrice: Number(p.costPrice) || 0,
+      totalSold: Number(p.totalSold) || 0,
+      stock: Number(p.stock) || 0,
+    }));
 
-    // Expenses
-    let totalExpenses = 0;
-    let thisMonthExpenses = 0;
-    try {
-      const expenses = await db.orm.expenses.all();
-      for (const exp of expenses) {
-        const amt = Number(exp.amount) || 0;
-        totalExpenses += amt;
-        const eDate = new Date(exp.date || exp.createdAt);
-        if (eDate >= startOfMonth) {
-          thisMonthExpenses += amt;
-        }
-      }
-    } catch (expErr) {
-      console.error("Fetch expenses error:", expErr);
-    }
+    // Customers & Expenses (1-row MongoDB aggregations)
+    const customerSummary = (customerRows as Array<{ total?: number; newThisMonth?: number }>)[0] || {};
+    const totalCustomers = Number(customerSummary.total) || 0;
+    const newCustomersThisMonth = Number(customerSummary.newThisMonth) || 0;
+
+    const expenseSummary = (expenseRows as Array<{ total?: number; thisMonth?: number }>)[0] || {};
+    const totalExpenses = Number(expenseSummary.total) || 0;
+    const thisMonthExpenses = Number(expenseSummary.thisMonth) || 0;
 
     // Estimated profit this month
     const estimatedNetProfit = Math.round(thisMonthSales - thisMonthExpenses);
 
     // Recent 6 Orders
-    const recentOrders = allOrders.slice(0, 6).map(formatOrderForUI);
+    const recentOrders = recentOrderDocs.map(formatOrderForUI);
 
     return NextResponse.json({
       success: true,
@@ -191,13 +258,13 @@ export async function GET(req: NextRequest) {
           averageOrderValue,
         },
         orders: {
-          total: allOrders.length,
+          total: totalOrdersCount,
           today: ordersToday,
           thisMonth: ordersThisMonth,
           ...orderStatusCounts,
         },
         inventory: {
-          totalProducts: allProducts.length,
+          totalProducts: totalProductsCount,
           inStock: inStockCount,
           lowStock: lowStockCount,
           outOfStock: outOfStockCount,
@@ -219,12 +286,11 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (error: unknown) {
-    const err = error instanceof Error ? error : new Error(String(error));
-    console.error("Dashboard analytics error:", err);
+    console.error("Dashboard analytics error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: err.message || "An unknown error occurred",
+        message: getErrorMessage(error, "An unknown error occurred"),
       },
       { status: 500 }
     );

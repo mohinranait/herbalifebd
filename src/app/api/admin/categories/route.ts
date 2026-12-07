@@ -1,5 +1,8 @@
 import { categorySchema } from "@/components/validations/categories";
+import { OrmFieldAccessor, getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
+import { acc } from "@prisma/orm-mongo/query-builder";
+import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -28,38 +31,51 @@ export async function GET(req: NextRequest) {
     }
 
     if (search) {
-      collection = collection.where((c: any) =>
+      collection = collection.where((c: OrmFieldAccessor) =>
         c.name.ilike(`%${search}%`)
       );
     }
 
-    const total = await collection.count();
+    const runtime = await db.runtime();
+    const categoryCountPlan = db.query
+      .from("products")
+      .match(
+        MongoAndExpr.of([
+          MongoFieldFilter.eq("status", true),
+          MongoFieldFilter.eq("isDelete", false),
+        ])
+      )
+      .group((p) => ({
+        _id: p.categoryId,
+        count: acc.count(),
+      }))
+      .build();
 
-    const categories = await collection
-      .orderBy((c: any) => c.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
-
-    // totalProducts = products in the category itself plus all its sub-categories.
-    // The category tree and the products are each loaded once for the whole page.
-    const [tree, activeProducts] = await Promise.all([
-      db.orm.public.Category.where({ isDelete: false, status: true }).select("id", "parentId").all(),
-      db.orm.public.Product.where({ status: true, isDelete: false }).select("categoryId").all(),
+    // Run count, paginated categories, tree, and MongoDB category product aggregation in parallel
+    const [total, categories, tree, directCountRows] = await Promise.all([
+      collection.count(),
+      collection
+        .orderBy((c: OrmFieldAccessor) => c.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+      db.orm.public.Category.where({ isDelete: false, status: true })
+        .select("id", "parentId")
+        .all(),
+      runtime.query(categoryCountPlan),
     ]);
 
     const childrenOf = new Map<string, string[]>();
-    for (const node of tree as any[]) {
+    for (const node of tree as Array<{ id: string; parentId?: string | null }>) {
       if (!node.parentId) continue;
       const parentId = String(node.parentId);
       childrenOf.set(parentId, [...(childrenOf.get(parentId) || []), String(node.id)]);
     }
 
     const directCount = new Map<string, number>();
-    for (const product of activeProducts as any[]) {
-      if (!product.categoryId) continue;
-      const categoryId = String(product.categoryId);
-      directCount.set(categoryId, (directCount.get(categoryId) || 0) + 1);
+    for (const row of directCountRows as Array<{ _id?: unknown; count?: number }>) {
+      if (!row._id) continue;
+      directCount.set(String(row._id), Number(row.count) || 0);
     }
 
     const countWithDescendants = (categoryId: string) => {
@@ -76,7 +92,7 @@ export async function GET(req: NextRequest) {
       return count;
     };
 
-    const categoriesWithCount = categories.map((cat: any) => ({
+    const categoriesWithCount = (categories as Array<Record<string, unknown>>).map((cat) => ({
       ...cat,
       totalProducts: countWithDescendants(String(cat.id)),
     }));
@@ -92,10 +108,10 @@ export async function GET(req: NextRequest) {
         totalPages: Math.ceil(total / limit) || 1,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching categories:", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Error fetching categories" },
+      { success: false, message: getErrorMessage(error, "Error fetching categories") },
       { status: 500 }
     );
   }
@@ -164,12 +180,12 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Category API Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );

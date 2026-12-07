@@ -21,9 +21,9 @@ type FeatureKey =
 
 
 const featureList: { key: FeatureKey; label: string }[] = [
-  // { key: "wishlist", label: "Wishlist System" },
+  { key: "wishlist", label: "Wishlist System" },
   // { key: "productReview", label: "Product Reviews" },
-  // { key: "couponSystem", label: "Coupon System" },
+  { key: "couponSystem", label: "Coupon System" },
   // { key: "flashSale", label: "Flash Sale" },
   { key: "bannerSlider", label: "Banner Slider" },
   // { key: "guestOrder", label: "Guest Order" },

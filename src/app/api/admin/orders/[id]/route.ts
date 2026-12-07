@@ -1,6 +1,8 @@
 import { db } from "@/prisma/db";
+import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
+import { OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { formatOrderForUI } from "@/lib/order-utils";
-import { CLOSED_STATUSES, deductOrderStock, restoreOrderStock } from "@/lib/order-stock";
+import { CLOSED_STATUSES, deductOrderStock, restoreOrderStock, validateOrderStockAvailability } from "@/lib/order-stock";
 import { NextRequest, NextResponse } from "next/server";
 
 const ORDER_STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
@@ -10,22 +12,31 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const requester = await getOptionalAuthUser();
+    if (!requester) {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const order = await db.orm.public.Order
       .where({ id })
-      .include("items", (i: any) => i.all())
-      .include("user", (u: any) => u.select("id", "name", "phone"))
+      .include("items", (i: OrmIncludeBuilder) => i.all())
+      .include("user", (u: OrmIncludeBuilder) => u.select("id", "name", "phone"))
       .first();
 
     if (!order) {
       return NextResponse.json({ error: "Not Found" }, { status: 404 });
     }
 
+    if (!isAdminUser(requester) && (!order.userId || String(order.userId) !== String(requester.id))) {
+      return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
+    }
+
     return NextResponse.json({ data: formatOrderForUI(order) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Get order Error:", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal Server Error" },
+      { success: false, message: getErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -42,7 +53,7 @@ export async function PATCH(
 
     const order = await db.orm.public.Order
       .where({ id })
-      .include("items", (i: any) => i.all())
+      .include("items", (i: OrmIncludeBuilder) => i.all())
       .first();
 
     if (!order) {
@@ -65,10 +76,18 @@ export async function PATCH(
     const willBeClosed = orderStatus ? CLOSED_STATUSES.includes(orderStatus) : wasClosed;
 
     // Cancelled or returned: goods go back into stock.
-    // A cancelled order that is re-opened takes them out again.
+    // A cancelled order that is re-opened verifies stock first and takes them out again.
     if (!wasClosed && willBeClosed) {
       await restoreOrderStock(order.items);
     } else if (wasClosed && !willBeClosed) {
+      try {
+        await validateOrderStockAvailability(order.items);
+      } catch (stockError: unknown) {
+        return NextResponse.json(
+          { success: false, message: getErrorMessage(stockError, "Insufficient stock to re-open order") },
+          { status: 400 }
+        );
+      }
       await deductOrderStock(order.items);
     }
 
@@ -85,8 +104,8 @@ export async function PATCH(
 
     const updated = await db.orm.public.Order
       .where({ id })
-      .include("items", (i: any) => i.all())
-      .include("user", (u: any) => u.select("id", "name", "phone"))
+      .include("items", (i: OrmIncludeBuilder) => i.all())
+      .include("user", (u: OrmIncludeBuilder) => u.select("id", "name", "phone"))
       .first();
 
     return NextResponse.json({
@@ -94,10 +113,10 @@ export async function PATCH(
       message: "Order updated successfully",
       data: formatOrderForUI(updated),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Update order Error:", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal Server Error" },
+      { success: false, message: getErrorMessage(error) },
       { status: 500 }
     );
   }
@@ -114,7 +133,7 @@ export async function DELETE(
 
     const order = await db.orm.public.Order
       .where({ id })
-      .include("items", (i: any) => i.all())
+      .include("items", (i: OrmIncludeBuilder) => i.all())
       .first();
 
     if (!order) {
@@ -139,10 +158,10 @@ export async function DELETE(
       message: "Order moved to trash",
       data: formatOrderForUI({ ...order, isDeleted: true }),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Delete order Error:", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal Server Error" },
+      { success: false, message: getErrorMessage(error) },
       { status: 500 }
     );
   }

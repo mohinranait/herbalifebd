@@ -28,6 +28,7 @@ model Product {
   price              Double?
   discountPrice      Double?
   discountParcent    Double?
+  effectivePrice     Double?
   costPrice          Double?
   productType        String?
   selectedAttributes Json?
@@ -64,6 +65,11 @@ model Product {
   @@index([status, isDelete, totalSold])
   @@index([status, isDelete, ratingsAverage])
   @@index([status, isDelete, price])
+  @@index([status, isDelete, effectivePrice])
+  @@index([status, isDelete, discountPrice])
+  @@index([status, isDelete, discountParcent])
+  @@index([isDelete, totalSold])
+  @@index([isDelete, stock])
   @@map("products")
 }
 

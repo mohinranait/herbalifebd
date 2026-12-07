@@ -10,5 +10,6 @@ model User {
   createdAt temporal.CreatedAt
   updatedAt temporal.UpdatedAt
 
+  @@index([role, createdAt])
   @@map("users")
 }

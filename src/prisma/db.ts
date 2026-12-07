@@ -1,10 +1,37 @@
 import mongo from "@prisma/orm-mongo/runtime";
 import { contractFromJson } from "@prisma/orm-mongo/static";
-import { MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
+import { ObjectId } from "@prisma/orm-mongo/bson";
+import type { OrmFieldAccessor } from "@/lib/orm-types";
+import {
+  MongoFieldFilter,
+  MongoOrExpr,
+  MongoAndExpr,
+  MongoExistsExpr,
+  MongoExprFilter,
+  MongoAggFieldRef,
+  isMongoFilterExpr,
+  type MongoFilterExpr,
+} from "@prisma/orm-mongo/query-ast/execution";
 import type { Contract } from "./contract.d";
 import contractJson from "./contract.json" with { type: "json" };
 
 export const contract = contractFromJson<Contract>(contractJson);
+
+type RawMongoClient = ReturnType<typeof mongo<Contract>>;
+type MongoFilterValue = Parameters<typeof MongoFieldFilter.eq>[1];
+type MongoFilterExprArray = Parameters<typeof MongoOrExpr.of>[0];
+type SortDirection = 1 | -1 | "asc" | "desc";
+type SortSpecPart = Record<string, SortDirection> | ((accessor: OrmFieldAccessor) => Record<string, 1 | -1>);
+type SortSpecInput = SortSpecPart | SortSpecPart[];
+
+type OrmCollectionTarget = {
+  where: (filter: unknown) => OrmCollectionTarget;
+  select: (...fields: string[]) => OrmCollectionTarget;
+  orderBy: (spec: Record<string, 1 | -1>) => OrmCollectionTarget;
+  first: () => Promise<unknown>;
+  all: () => Promise<unknown[]>;
+  [key: string]: unknown;
+};
 
 const modelToCollectionMap: Record<string, string> = {
   User: "users",
@@ -26,6 +53,8 @@ const modelToCollectionMap: Record<string, string> = {
   AppConfig: "app_configs",
   Expense: "expenses",
   SiteTranslation: "site_translations",
+  Coupon: "coupons",
+  ProductQuestion: "product_questions",
 };
 
 const rawUrl = process.env["DATABASE_URL"];
@@ -66,7 +95,7 @@ const url = tuneConnectionUrl(rawUrl);
 // open its own connection pool and pay the ~2s connect on its first request
 // (and in development on every hot reload).
 const globalForDb = globalThis as unknown as {
-  __mongoClient?: any;
+  __mongoClient?: RawMongoClient;
   __contractHash?: string;
 };
 
@@ -93,7 +122,7 @@ if (!globalForDb.__mongoClient || globalForDb.__contractHash !== currentContract
   globalForDb.__contractHash = currentContractHash;
 }
 
-const rawClient: any = globalForDb.__mongoClient;
+const rawClient: RawMongoClient = globalForDb.__mongoClient;
 
 /* -------------------------------------------------------------------------- */
 /*              Storefront cache invalidation on every write                   */
@@ -161,34 +190,47 @@ function escapeRegExp(value: string): string {
 function fieldOperators(field: string) {
   return {
     // filters
-    eq: (value: unknown) => MongoFieldFilter.eq(field, value as any),
-    neq: (value: unknown) => MongoFieldFilter.neq(field, value as any),
-    ne: (value: unknown) => MongoFieldFilter.neq(field, value as any),
-    gt: (value: unknown) => MongoFieldFilter.gt(field, value as any),
-    gte: (value: unknown) => MongoFieldFilter.gte(field, value as any),
-    lt: (value: unknown) => MongoFieldFilter.lt(field, value as any),
-    lte: (value: unknown) => MongoFieldFilter.lte(field, value as any),
-    in: (values: unknown[]) => MongoFieldFilter.in(field, values as any),
-    nin: (values: unknown[]) => MongoFieldFilter.nin(field, values as any),
-    notIn: (values: unknown[]) => MongoFieldFilter.nin(field, values as any),
+    eq: (value: unknown) => MongoFieldFilter.eq(field, value as MongoFilterValue),
+    neq: (value: unknown) => MongoFieldFilter.neq(field, value as MongoFilterValue),
+    ne: (value: unknown) => MongoFieldFilter.neq(field, value as MongoFilterValue),
+    gt: (value: unknown) => MongoFieldFilter.gt(field, value as MongoFilterValue),
+    gte: (value: unknown) => MongoFieldFilter.gte(field, value as MongoFilterValue),
+    lt: (value: unknown) => MongoFieldFilter.lt(field, value as MongoFilterValue),
+    lte: (value: unknown) => MongoFieldFilter.lte(field, value as MongoFilterValue),
+    in: (values: unknown[]) => MongoFieldFilter.in(field, values as MongoFilterValue[]),
+    nin: (values: unknown[]) => MongoFieldFilter.nin(field, values as MongoFilterValue[]),
+    notIn: (values: unknown[]) => MongoFieldFilter.nin(field, values as MongoFilterValue[]),
     isNull: () => MongoFieldFilter.isNull(field),
     isNotNull: () => MongoFieldFilter.isNotNull(field),
-    like: (pattern: string) => MongoFieldFilter.of(field, "$regex", likeToRegExp(pattern, "") as any),
-    ilike: (pattern: string) => MongoFieldFilter.of(field, "$regex", likeToRegExp(pattern, "i") as any),
-    contains: (value: string) => MongoFieldFilter.of(field, "$regex", new RegExp(escapeRegExp(value), "i") as any),
+    like: (pattern: string) =>
+      MongoFieldFilter.of(field, "$regex", likeToRegExp(pattern, "") as unknown as MongoFilterValue),
+    ilike: (pattern: string) =>
+      MongoFieldFilter.of(field, "$regex", likeToRegExp(pattern, "i") as unknown as MongoFilterValue),
+    contains: (value: string) =>
+      MongoFieldFilter.of(field, "$regex", new RegExp(escapeRegExp(value), "i") as unknown as MongoFilterValue),
     // sorting
-    asc: () => ({ [field]: 1 }),
-    desc: () => ({ [field]: -1 }),
+    asc: () => ({ [field]: 1 as const }),
+    desc: () => ({ [field]: -1 as const }),
   };
 }
 
-const fieldAccessor: any = new Proxy(
-  {},
-  { get: (_, field) => (typeof field === "string" ? fieldOperators(field) : undefined) }
+const fieldAccessor = new Proxy(
+  {} as OrmFieldAccessor,
+  {
+    get: (_, field) => {
+      if (field === "$or") {
+        return (...exprs: MongoFilterExpr[]) => MongoOrExpr.of(exprs as MongoFilterExprArray);
+      }
+      if (field === "$and") {
+        return (...exprs: MongoFilterExpr[]) => MongoAndExpr.of(exprs as MongoFilterExprArray);
+      }
+      return typeof field === "string" ? fieldOperators(field) : undefined;
+    },
+  }
 );
 
 /** `fn`, `[fn, fn]` or `{ field: 1 | -1 | "asc" | "desc" }` to `{ field: 1 | -1 }`. */
-function toSortSpec(spec: any): Record<string, 1 | -1> {
+function toSortSpec(spec: SortSpecInput): Record<string, 1 | -1> {
   const parts = (Array.isArray(spec) ? spec : [spec]).map((part) =>
     typeof part === "function" ? part(fieldAccessor) : part
   );
@@ -201,41 +243,175 @@ function toSortSpec(spec: any): Record<string, 1 | -1> {
   return merged;
 }
 
-function wrapCollection(collection: any, collName: string): any {
+const HEX24_RE = /^[a-f\d]{24}$/i;
+
+type ContractJsonShape = {
+  roots?: Record<string, { model?: string }>;
+  domain?: {
+    namespaces?: {
+      __unbound__?: {
+        models?: Record<string, { fields?: Record<string, { type?: { codecId?: string } }> }>;
+      };
+    };
+  };
+  storage?: {
+    collections?: Record<string, { fields?: Record<string, { field?: string }> }>;
+  };
+};
+
+const objectIdStoredFieldsByColl: Record<string, Set<string>> = (() => {
+  const result: Record<string, Set<string>> = {};
+  const cj = contractJson as unknown as ContractJsonShape;
+  const roots = cj.roots || {};
+  const models = cj.domain?.namespaces?.__unbound__?.models || {};
+  const storageCols = cj.storage?.collections || {};
+
+  for (const [collName, rootMeta] of Object.entries(roots)) {
+    const modelName = rootMeta?.model || "";
+    const fields = models[modelName]?.fields || {};
+    const storageFields = storageCols[collName]?.fields || {};
+    const set = new Set<string>(["_id"]);
+    for (const [fieldName, fieldDef] of Object.entries(fields)) {
+      if (fieldDef?.type?.codecId === "mongo/objectId@1") {
+        const stored = storageFields[fieldName]?.field || (fieldName === "id" ? "_id" : fieldName);
+        set.add(stored);
+      }
+    }
+    result[collName] = set;
+  }
+  return result;
+})();
+
+function toStoredField(field: string): string {
+  return field === "id" ? "_id" : field.replace(/^id\./, "_id.");
+}
+
+function encodeValueForCount(val: unknown, isObjId: boolean): unknown {
+  if (!isObjId || val === null || val === undefined) return val;
+  if (Array.isArray(val)) {
+    return val.map((item) =>
+      typeof item === "string" && HEX24_RE.test(item) ? new ObjectId(item) : item
+    );
+  }
+  if (typeof val === "string" && HEX24_RE.test(val)) {
+    return new ObjectId(val);
+  }
+  return val;
+}
+
+function toCountFilterExprs(rawFilters: unknown[], collName: string): MongoFilterExpr[] {
+  const objIdSet = objectIdStoredFieldsByColl[collName] || new Set<string>(["_id"]);
+  const out: MongoFilterExpr[] = [];
+
+  for (const raw of rawFilters) {
+    if (!raw) continue;
+    if (isMongoFilterExpr(raw)) {
+      const encoded = raw.rewrite({
+        field: (ff: MongoFieldFilter) => {
+          const stored = toStoredField(ff.field);
+          const isObjId = objIdSet.has(stored.split(".")[0] ?? stored);
+          return new MongoFieldFilter(
+            stored,
+            ff.op,
+            encodeValueForCount(ff.value, isObjId) as MongoFilterValue
+          );
+        },
+        exists: (ef: MongoExistsExpr) => new MongoExistsExpr(toStoredField(ef.field), ef.exists),
+        expr: (ex: MongoExprFilter) =>
+          MongoExprFilter.of(
+            ex.aggExpr.rewrite({
+              fieldRef: (ref: MongoAggFieldRef) =>
+                ref.path.startsWith("$") ? ref : MongoAggFieldRef.of(toStoredField(ref.path)),
+            })
+          ),
+      });
+      out.push(encoded);
+    } else if (typeof raw === "object") {
+      for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+        if (val === undefined) continue;
+        const stored = toStoredField(key);
+        const isObjId = objIdSet.has(stored.split(".")[0] ?? stored);
+        out.push(MongoFieldFilter.eq(stored, encodeValueForCount(val, isObjId) as MongoFilterValue));
+      }
+    }
+  }
+
+  return out;
+}
+
+function wrapCollection<T extends OrmCollectionTarget>(
+  collection: T,
+  collName: string,
+  filters: unknown[] = []
+): T {
   if (!collection) return collection;
   return new Proxy(collection, {
     get(target, prop, receiver) {
       if (prop === "where") {
-        return function (filter: any) {
-          const resolved = typeof filter === "function" ? filter(fieldAccessor) : filter;
-          return wrapCollection(target.where(resolved), collName);
+        return function (filter: unknown) {
+          const resolved =
+            typeof filter === "function"
+              ? (filter as (a: OrmFieldAccessor) => unknown)(fieldAccessor)
+              : filter;
+          return wrapCollection(target.where(resolved), collName, [...filters, resolved]);
         };
       }
       if (typeof prop === "string" && WRITE_METHODS.has(prop) && typeof target[prop] === "function") {
-        return function (...args: any[]) {
-          const res = target[prop](...args);
-          if (!res || typeof res.then !== "function") return res;
+        return function (...args: unknown[]) {
+          const fnMethod = target[prop] as (...a: unknown[]) => unknown;
+          const res = fnMethod.apply(target, args);
+          if (!res || typeof (res as Promise<unknown>).then !== "function") return res;
           // Resolves once the write is done and the cached storefront data is expired
-          return Promise.resolve(res).then(async (value: any) => {
+          return Promise.resolve(res).then(async (value: unknown) => {
             await expireStorefrontCache(collName);
             return value;
           });
         };
       }
       if (prop === "count") {
-        // The Mongo ORM has no count terminal; fetch only ids for the current filters.
+        // Server-side MongoDB $count aggregation (O(1) network transfer); falls back cleanly on unknown filters.
         return async function () {
-          const rows = await target.select("id").all();
-          return rows.length;
+          try {
+            const filterExprs = toCountFilterExprs(filters, collName);
+            const queryRoot = rawClient.query as unknown as {
+              from: (name: string) => {
+                match: (f: MongoFilterExpr) => unknown;
+                count: (field: string) => { build: () => Parameters<RawMongoClient["runtime"] extends () => Promise<infer R> ? R extends { query: (p: infer P) => unknown } ? (p: P) => void : never : never>[0] };
+              };
+            };
+            let pipeline: unknown = queryRoot.from(collName);
+            if (filterExprs.length === 1) {
+              pipeline = (pipeline as { match: (f: MongoFilterExpr) => unknown }).match(filterExprs[0]);
+            } else if (filterExprs.length > 1) {
+              pipeline = (pipeline as { match: (f: MongoFilterExpr) => unknown }).match(
+                MongoAndExpr.of(filterExprs)
+              );
+            }
+            const plan = (pipeline as { count: (f: string) => { build: () => unknown } })
+              .count("total")
+              .build();
+            const runtime = await rawClient.runtime();
+            const rows = (await Promise.resolve(
+              (
+                runtime as unknown as {
+                  query: (p: unknown) => PromiseLike<Array<{ total?: number }>>;
+                }
+              ).query(plan)
+            )) as Array<{ total?: number }>;
+            return Number(rows?.[0]?.total ?? 0);
+          } catch {
+            const rows = await target.select("id").all();
+            return rows.length;
+          }
         };
       }
       if (prop === "orderBy") {
-        return function (spec: any) {
-          return wrapCollection(target.orderBy(toSortSpec(spec)), collName);
+        return function (spec: SortSpecInput) {
+          return wrapCollection(target.orderBy(toSortSpec(spec)), collName, filters);
         };
       }
       if (prop === "first") {
-        return function (filter?: any) {
+        return function (filter?: Record<string, unknown>) {
           if (filter && typeof filter === "object") {
             return target.where(filter).first();
           }
@@ -244,10 +420,10 @@ function wrapCollection(collection: any, collName: string): any {
       }
       const val = Reflect.get(target, prop, receiver);
       if (typeof val === "function") {
-        return function (...args: any[]) {
-          const res = val.apply(target, args);
-          if (res && typeof res === "object" && typeof res.where === "function") {
-            return wrapCollection(res, collName);
+        return function (...args: unknown[]) {
+          const res = (val as (...a: unknown[]) => unknown).apply(target, args);
+          if (res && typeof res === "object" && typeof (res as OrmCollectionTarget).where === "function") {
+            return wrapCollection(res as OrmCollectionTarget, collName, filters);
           }
           return res;
         };
@@ -258,31 +434,37 @@ function wrapCollection(collection: any, collName: string): any {
 }
 
 const publicProxy = new Proxy(
-  {},
+  {} as Record<string, OrmCollectionTarget>,
   {
     get(_, prop: string) {
       const collName = modelToCollectionMap[prop] || prop.toLowerCase();
-      const coll = (rawClient.orm as any)[collName];
+      const ormMap = rawClient.orm as unknown as Record<string, OrmCollectionTarget>;
+      const coll = ormMap[collName];
       return wrapCollection(coll, collName);
     },
   }
 );
 
-const ormProxy = new Proxy(rawClient.orm, {
+const ormProxy = new Proxy(rawClient.orm as unknown as Record<string, unknown>, {
   get(target, prop: string, receiver) {
     if (prop === "public") {
       return publicProxy;
     }
     const collName = modelToCollectionMap[prop] || prop;
     const coll = Reflect.get(target, collName, receiver);
-    if (coll) {
-      return wrapCollection(coll, collName);
+    if (coll && typeof coll === "object") {
+      return wrapCollection(coll as OrmCollectionTarget, collName);
     }
     return Reflect.get(target, prop, receiver);
   },
 });
 
-export const db: any = new Proxy(rawClient, {
+export type DbClient = Omit<RawMongoClient, "orm"> & {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  orm: Record<string, any> & { public: Record<string, any> };
+};
+
+export const db: DbClient = new Proxy(rawClient as unknown as DbClient, {
   get(target, prop, receiver) {
     if (prop === "orm") {
       return ormProxy;

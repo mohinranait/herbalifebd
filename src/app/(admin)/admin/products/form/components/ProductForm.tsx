@@ -89,6 +89,7 @@ function productToFormValues(product: IProduct): TProductFormType {
     productType: product.productType || "single",
     selectedAttributes: product.selectedAttributes ?? [],
     variations: (product.variations ?? []).map((variation) => ({
+      variationId: variation.id,
       name: variation.name,
       price: variation.price ?? 0,
       offerPriceFixed: orUndefined(variation.offerPriceFixed),
@@ -335,17 +336,29 @@ export default function ProductForm() {
       [[]]
     );
 
+    const currentVariations = watch("variations") || [];
+    const existingByName = new Map(
+      currentVariations.map((v) => [v.name, v])
+    );
+
     replace(
-      cartesian.map((combo) => ({
-        name: combo.join(" / "),
-        price: Number(watch("price")) || 0,
-        offerPriceFixed: 0,
-        offerPriceParcent: 0,
-        costPrice: 0,
-        lowStockAlert: 5,
-        sku: `SKU-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
-        stock: 0,
-      }))
+      cartesian.map((combo) => {
+        const name = combo.join(" / ");
+        const prev = existingByName.get(name);
+        return {
+          ...(prev?.variationId ? { variationId: prev.variationId } : {}),
+          name,
+          price: prev?.price ?? (Number(watch("price")) || 0),
+          offerPriceFixed: prev?.offerPriceFixed ?? 0,
+          offerPriceParcent: prev?.offerPriceParcent ?? 0,
+          costPrice: prev?.costPrice ?? 0,
+          lowStockAlert: prev?.lowStockAlert ?? 5,
+          sku: prev?.sku || `SKU-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+          stock: prev?.stock ?? 0,
+          images: prev?.images ?? [],
+          isDefault: prev?.isDefault ?? false,
+        };
+      })
     );
 
     toast.success(`${cartesian.length} variations generated successfully!`);
@@ -374,10 +387,10 @@ export default function ProductForm() {
   // ---------------- Submit Handler ----------------
   const onSubmit = async (data: TProductFormType) => {
     try {
-      const payload: any = {
+      const payload: TProductFormType = {
         ...data,
         gallery: productImages,
-        thumbnail: data.thumbnail || productImages[0] || null,
+        thumbnail: data.thumbnail || productImages[0] || undefined,
         selectedAttributes: selectedConfigs,
       };
 
@@ -404,13 +417,14 @@ export default function ProductForm() {
       if (resUrl) {
         router.push(`/admin/products/form?pid=${resUrl}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
+      const errObj = err as { data?: { error?: string; message?: string }; error?: string; message?: string };
       let errorMessage = "Something went wrong. Please try again.";
-      if (err?.data?.error) errorMessage = err.data.error;
-      else if (err?.data?.message) errorMessage = err.data.message;
-      else if (err?.error) errorMessage = err.error;
-      else if (err?.message) errorMessage = err.message;
+      if (errObj?.data?.error) errorMessage = errObj.data.error;
+      else if (errObj?.data?.message) errorMessage = errObj.data.message;
+      else if (errObj?.error) errorMessage = errObj.error;
+      else if (errObj?.message) errorMessage = errObj.message;
       toast.error(errorMessage);
     }
   };

@@ -1,9 +1,8 @@
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useAppSelector } from "@/hooks/hooks";
 import { CURRENCY } from "@/lib/envSecret";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck, Tag, X, CheckCircle2, Loader2 } from "lucide-react";
 import Image from "next/image";
 import { TMethodList } from "../page";
 import { Label } from "@/components/ui/label";
@@ -11,20 +10,74 @@ import { Input } from "@/components/ui/input";
 import { UseFormReturn } from "react-hook-form";
 import { TCheckoutForm } from "@/components/validations/checkout";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useState } from "react";
+import { useValidateCouponMutation } from "@/redux/service/coupons";
+import { toast } from "sonner";
+
+export type AppliedCouponState = {
+  code: string;
+  discountAmount: number;
+};
 
 type Props = {
   deliveryCharge: number;
   selectedMethod: TMethodList | undefined;
   isLoading: boolean;
   form: UseFormReturn<TCheckoutForm>;
+  appliedCoupon: AppliedCouponState | null;
+  onApplyCoupon: (coupon: AppliedCouponState | null) => void;
+  couponEnabled?: boolean;
 };
 
-const RightBar = ({ deliveryCharge, selectedMethod, form, isLoading }: Props) => {
+const RightBar = ({
+  deliveryCharge,
+  selectedMethod,
+  form,
+  isLoading,
+  appliedCoupon,
+  onApplyCoupon,
+  couponEnabled = true,
+}: Props) => {
   const t = useTranslation();
   const { register, formState: { errors } } = form;
   const { carts, totalItems, subtotal } = useAppSelector((state) => state.cart);
-  const discount = 0;
-  const total = subtotal + deliveryCharge - discount;
+  const [couponInput, setCouponInput] = useState(appliedCoupon?.code || "");
+  const [validateCoupon, { isLoading: validatingCoupon }] = useValidateCouponMutation();
+
+  const discount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, subtotal) : 0;
+  const total = Math.max(0, subtotal + deliveryCharge - discount);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      toast.error("অনুগ্রহ করে কুপন কোড লিখুন");
+      return;
+    }
+    try {
+      const res = await validateCoupon({ code, subtotal }).unwrap();
+      if (res?.data) {
+        onApplyCoupon({
+          code: res.data.code,
+          discountAmount: res.data.discountAmount,
+        });
+        form.setValue("coupon.code", res.data.code);
+        form.setValue("coupon.discountAmount", res.data.discountAmount);
+        toast.success(res.message || "কুপন প্রয়োগ হয়েছে!");
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { data?: { message?: string } })?.data?.message ||
+        "কুপন কোডটি সঠিক নয়";
+      toast.error(msg);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    onApplyCoupon(null);
+    setCouponInput("");
+    form.setValue("coupon.code", "");
+    form.setValue("coupon.discountAmount", 0);
+  };
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5 sticky top-20 space-y-5">
@@ -79,6 +132,55 @@ const RightBar = ({ deliveryCharge, selectedMethod, form, isLoading }: Props) =>
       </div>
 
       <Separator />
+
+      {/* Coupon Code Input */}
+      {couponEnabled && (
+        <div className="space-y-2">
+          <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+            <Tag className="w-3.5 h-3.5 text-brand" />
+            <span>কুপন কোড (যদি থাকে)</span>
+          </Label>
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
+              <span className="flex items-center gap-1.5 font-semibold text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>{appliedCoupon.code}</span>
+                <span className="text-emerald-600">(-{CURRENCY}{discount})</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleRemoveCoupon}
+                className="text-slate-500 hover:text-rose-600 p-0.5 cursor-pointer"
+                aria-label="Remove coupon"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="কুপন কোড লিখুন..."
+                className="h-9 text-xs uppercase border-slate-200 focus-visible:ring-brand"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={validatingCoupon}
+                onClick={handleApplyCoupon}
+                className="h-9 px-3.5 text-xs font-semibold border-brand text-brand hover:bg-brand-light shrink-0 cursor-pointer"
+              >
+                {validatingCoupon ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  "প্রয়োগ করুন"
+                )}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Pricing Breakdown */}
       <div className="space-y-2.5 text-xs md:text-sm">

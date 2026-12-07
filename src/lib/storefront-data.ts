@@ -1,6 +1,9 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { db } from "@/prisma/db";
+import { acc } from "@prisma/orm-mongo/query-builder";
+import { ObjectId } from "@prisma/orm-mongo/bson";
+import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { ICategory } from "@/redux/service/categories/type";
 import { IBrand } from "@/redux/service/brand/type";
 import { ISlider } from "@/redux/service/sliders/type";
@@ -11,6 +14,7 @@ import {
 } from "@/redux/service/products/type";
 import { IAppSettings } from "@/models/app-setting";
 import { IMetaPagination } from "@/types/common.type";
+import { computeEffectivePrice } from "./pricing";
 import { sanitizeSettingsForPublic } from "./tracking-sanitize";
 
 /* -------------------------------------------------------------------------- */
@@ -110,7 +114,10 @@ type QueryFieldExpr = {
   [key: string]: unknown;
 };
 
-type QueryFilterRecord = Record<string, QueryFieldExpr>;
+type QueryFilterRecord = {
+  $or: (...exprs: unknown[]) => unknown;
+  $and: (...exprs: unknown[]) => unknown;
+} & Record<string, QueryFieldExpr>;
 
 type PrismaCollectionQuery = {
   where: (...args: unknown[]) => PrismaCollectionQuery;
@@ -123,15 +130,6 @@ type PrismaCollectionQuery = {
   all: () => Promise<unknown[]>;
   first: () => Promise<unknown | null>;
 };
-
-interface CategoryProductRef {
-  categoryId: string | null;
-}
-
-interface ProductWithBrandRef {
-  brandId: string;
-  brand: IBrand | null;
-}
 
 interface CommentDbRow {
   id: string;
@@ -216,13 +214,26 @@ const getActiveCategories = cached(
   "categories",
   [TAG.categories, TAG.products],
   async (): Promise<ICategoryWithCount[]> => {
-    const [categories, activeProducts] = await Promise.all([
+    const runtime = await db.runtime();
+    const categoryCountPlan = db.query
+      .from("products")
+      .match(
+        MongoAndExpr.of([
+          MongoFieldFilter.eq("status", true),
+          MongoFieldFilter.eq("isDelete", false),
+        ])
+      )
+      .group((p) => ({
+        _id: p.categoryId,
+        count: acc.count(),
+      }))
+      .build();
+
+    const [categories, directCountRows] = await Promise.all([
       db.orm.public.Category.where({ isDelete: false, status: true })
         .orderBy((c: QueryFilterRecord) => c.createdAt.desc())
         .all() as Promise<ICategory[]>,
-      db.orm.public.Product.where({ status: true, isDelete: false })
-        .select("categoryId")
-        .all() as Promise<CategoryProductRef[]>,
+      Promise.resolve(runtime.query(categoryCountPlan)),
     ]);
 
     const childrenOf = new Map<string, string[]>();
@@ -233,10 +244,9 @@ const getActiveCategories = cached(
     }
 
     const directCount = new Map<string, number>();
-    for (const product of activeProducts) {
-      if (!product.categoryId) continue;
-      const categoryId = String(product.categoryId);
-      directCount.set(categoryId, (directCount.get(categoryId) || 0) + 1);
+    for (const row of directCountRows) {
+      if (!row._id) continue;
+      directCount.set(String(row._id), Number(row.count) || 0);
     }
 
     const countWithDescendants = (categoryId: string) => {
@@ -457,15 +467,19 @@ async function queryProductList(key: string): Promise<IStorefrontListResponse<IP
       break;
     case "offer":
     case "discount":
-      query = query.where((p: QueryFilterRecord) => p.discountPrice.gt(0)).orderBy(newest);
+      query = query
+        .where((p: QueryFilterRecord) => p.$or(p.discountPrice.gt(0), p.discountParcent.gt(0)))
+        .orderBy(newest);
       break;
     default:
       query = query.orderBy(newest);
       break;
   }
 
-  const products = await loadCards(query, page, limit);
-  const total = products.length;
+  const [products, total] = await Promise.all([
+    loadCards(query, page, limit),
+    query.count(),
+  ]);
 
   return {
     success: true,
@@ -503,6 +517,16 @@ const toNumber = (value: unknown): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+function getEffectiveProductPrice(product: IProduct): number {
+  if (product.productType === "variant" && Array.isArray(product.variations) && product.variations.length > 0) {
+    const prices = product.variations.map(
+      (v) => computeEffectivePrice(v.price, v.offerPriceFixed, v.offerPriceParcent).finalPrice
+    );
+    return Math.min(...prices);
+  }
+  return computeEffectivePrice(product.price, product.discountPrice, product.discountParcent).finalPrice;
+}
+
 async function queryProductFilters(key: string): Promise<IStorefrontListResponse<IProduct>> {
   const params = JSON.parse(key) as {
     search: string | null;
@@ -525,12 +549,6 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
   if (params.brands.length > 0) {
     query = query.where((p: QueryFilterRecord) => p.brandId.in(params.brands));
   }
-  if (params.minPrice !== null) {
-    query = query.where((p: QueryFilterRecord) => p.price.gte(params.minPrice));
-  }
-  if (params.maxPrice !== null) {
-    query = query.where((p: QueryFilterRecord) => p.price.lte(params.maxPrice));
-  }
   if (params.minRating !== null) {
     query = query.where((p: QueryFilterRecord) => p.ratingsAverage.gte(params.minRating));
   }
@@ -538,14 +556,81 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
     query = query.where((p: QueryFilterRecord) => p.name.contains(params.search));
   }
 
+  const needsPriceEvaluation =
+    params.minPrice !== null ||
+    params.maxPrice !== null ||
+    params.sort === "price_asc" ||
+    params.sort === "price_desc";
+
+  // Evaluate prices via lightweight projection, then hydrate full cards ONLY for the current page IDs
+  if (needsPriceEvaluation) {
+    const candidates = (await query
+      .select("id", "price", "discountPrice", "discountParcent", "effectivePrice", "productType", "ratingsAverage", "createdAt")
+      .include("variations", (v: PrismaCollectionQuery) => v.all())
+      .orderBy((p: QueryFilterRecord) => p.createdAt.desc())
+      .all()) as Array<{
+      id: string;
+      price?: number | null;
+      discountPrice?: number | null;
+      discountParcent?: number | null;
+      effectivePrice?: number | null;
+      productType?: string;
+      ratingsAverage?: number | null;
+      variations?: Array<{ price?: number | null; offerPriceFixed?: number | null; offerPriceParcent?: number | null }>;
+    }>;
+
+    const matched: Array<{ id: string; effectivePrice: number; ratingsAverage: number }> = [];
+    for (const row of candidates) {
+      const effectivePrice =
+        row.effectivePrice !== null && row.effectivePrice !== undefined
+          ? Number(row.effectivePrice)
+          : getEffectiveProductPrice(row as IProduct);
+      if (params.minPrice !== null && effectivePrice < params.minPrice) continue;
+      if (params.maxPrice !== null && effectivePrice > params.maxPrice) continue;
+      matched.push({
+        id: String(row.id),
+        effectivePrice,
+        ratingsAverage: Number(row.ratingsAverage) || 0,
+      });
+    }
+
+    if (params.sort === "price_asc") {
+      matched.sort((a, b) => a.effectivePrice - b.effectivePrice);
+    } else if (params.sort === "price_desc") {
+      matched.sort((a, b) => b.effectivePrice - a.effectivePrice);
+    } else if (params.sort === "rating") {
+      matched.sort((a, b) => b.ratingsAverage - a.ratingsAverage);
+    }
+
+    const total = matched.length;
+    const offset = (params.page - 1) * params.limit;
+    const pageIds = matched.slice(offset, offset + params.limit).map((m) => m.id);
+
+    let products: IProduct[] = [];
+    if (pageIds.length > 0) {
+      const pageCards = await loadCards(
+        activeProducts().where((p: QueryFilterRecord) => p.id.in(pageIds)),
+        1,
+        pageIds.length
+      );
+      const byId = new Map(pageCards.map((p) => [String(p.id), p]));
+      products = pageIds.map((pid) => byId.get(pid)).filter((p): p is IProduct => Boolean(p));
+    }
+
+    return {
+      success: true,
+      data: products,
+      meta: {
+        total,
+        page: params.page,
+        limit: params.limit,
+        totalPages: Math.ceil(total / params.limit) || 1,
+      },
+    };
+  }
+
   let ordered = query;
   switch (params.sort) {
-    case "price_asc":
-      ordered = ordered.orderBy((p: QueryFilterRecord) => p.price.asc());
-      break;
-    case "price_desc":
-      ordered = ordered.orderBy((p: QueryFilterRecord) => p.price.desc());
-      break;
     case "rating":
       ordered = ordered.orderBy((p: QueryFilterRecord) => p.ratingsAverage.desc());
       break;
@@ -608,34 +693,50 @@ export const getBrandsByCategory = cached(
   "brands-by-category",
   [TAG.products, TAG.brands, TAG.categories],
   async (category: string | null = null): Promise<IBrandsByCategoryResponse> => {
-    let query: PrismaCollectionQuery = activeProducts().where(
-      (p: QueryFilterRecord) => p.brandId.isNotNull()
-    );
+    const runtime = await db.runtime();
+    const matchFilters: Array<ReturnType<typeof MongoFieldFilter.eq>> = [
+      MongoFieldFilter.eq("status", true),
+      MongoFieldFilter.eq("isDelete", false),
+      MongoFieldFilter.isNotNull("brandId") as unknown as ReturnType<typeof MongoFieldFilter.eq>,
+    ];
 
     if (category) {
       const categoryIds = await getDescendantCategoryIds(category);
-      query = query.where((p: QueryFilterRecord) => p.categoryId.in(categoryIds));
+      const objIds = categoryIds.map((cid) =>
+        /^[a-f\d]{24}$/i.test(cid) ? new ObjectId(cid) : cid
+      );
+      matchFilters.push(
+        MongoFieldFilter.in(
+          "categoryId",
+          objIds as unknown as Parameters<typeof MongoFieldFilter.in>[1]
+        )
+      );
     }
 
-    const products = (await query
-      .select("brandId")
-      .include("brand", (b: PrismaCollectionQuery) =>
-        b.select("id", "name", "logo", "status", "isDelete")
-      )
-      .all()) as ProductWithBrandRef[];
+    const plan = db.query
+      .from("products")
+      .match(MongoAndExpr.of(matchFilters))
+      .group((p) => ({
+        _id: p.brandId,
+      }))
+      .build();
 
-    const brandMap = new Map<string, IBrandCategoryItem>();
-    for (const p of products) {
-      if (p.brand && p.brand.status && !p.brand.isDelete) {
-        brandMap.set(String(p.brand.id), {
-          id: p.brand.id,
-          name: p.brand.name,
-          logo: p.brand.logo,
-        });
-      }
+    const distinctBrandRows = (await runtime.query(plan)) as Array<{ _id?: unknown }>;
+    const brandIds = distinctBrandRows
+      .map((r) => (r._id ? String(r._id) : ""))
+      .filter(Boolean);
+
+    if (brandIds.length === 0) {
+      return { success: true, data: [] };
     }
 
-    const brands = Array.from(brandMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const matchedBrands = (await db.orm.public.Brand
+      .where({ status: true, isDelete: false })
+      .where((b: QueryFilterRecord) => b.id.in(brandIds))
+      .select("id", "name", "logo")
+      .all()) as IBrandCategoryItem[];
+
+    const brands = matchedBrands.sort((a, b) => a.name.localeCompare(b.name));
     return { success: true, data: plain(brands) };
   }
 );
@@ -667,6 +768,7 @@ export const getProductComments = cached(
     const comments = (await db.orm.public.Comment.where({ productId, isApproved: true })
       .include("user", (u: PrismaCollectionQuery) => u.select("id", "name"))
       .orderBy((c: QueryFilterRecord) => c.createdAt.desc())
+      .limit(100)
       .all()) as CommentDbRow[];
 
     const formatted: IProductCommentItem[] = comments.map((c) => ({

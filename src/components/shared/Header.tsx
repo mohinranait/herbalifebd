@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Search, User, ShoppingBag, ChevronDown, Zap, X } from "lucide-react";
+import { Search, User, ShoppingBag, ChevronDown, Zap, X, Heart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { setLoginModalOpen } from "@/redux/features/uiSlice";
 import LoginModal from "./login-modal";
 import { toggleCartDroware } from "@/redux/features/cartSlice";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +33,8 @@ export default function Header() {
 
   const { user } = useAppSelector((state) => state.auth);
   const { totalItems } = useAppSelector((state) => state.cart);
+  const wishlistItems = useAppSelector((state) => state.wishlist?.items || []);
+  const { data: appSetting } = useGetAppSettingQuery();
   const dispatch = useAppDispatch();
   const router = useRouter();
 
@@ -199,6 +202,22 @@ export default function Header() {
                 >
                   <User className="w-4.5 h-4.5 text-slate-600" />
                 </button>
+              )}
+
+              {/* Wishlist Link */}
+              {appSetting?.features?.wishlist !== false && (
+                <Link
+                  href="/wishlist"
+                  aria-label="উইশলিস্ট"
+                  className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-full border border-slate-200 hover:border-rose-400 hover:text-rose-500 hover:bg-rose-50 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs active:scale-95"
+                >
+                  <Heart className="h-4.5 w-4.5" />
+                  {wishlistItems.length > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold rounded-full h-5 w-5 flex items-center justify-center shadow-xs">
+                      {wishlistItems.length}
+                    </span>
+                  )}
+                </Link>
               )}
 
               {/* Cart Button */}

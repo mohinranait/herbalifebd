@@ -231,6 +231,11 @@ const EcommerceCartDrawer = () => {
 
                       <button
                         type="button"
+                        disabled={
+                          item.trackStock !== false &&
+                          typeof item.maxStock === "number" &&
+                          item.quantity >= item.maxStock
+                        }
                         onClick={() =>
                           dispatch(
                             updateCartQuantity({
@@ -241,7 +246,7 @@ const EcommerceCartDrawer = () => {
                             })
                           )
                         }
-                        className="h-7 w-7 flex items-center justify-center text-slate-600 hover:bg-brand-light hover:text-brand transition-colors cursor-pointer"
+                        className="h-7 w-7 flex items-center justify-center text-slate-600 hover:bg-brand-light hover:text-brand disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
                       </button>

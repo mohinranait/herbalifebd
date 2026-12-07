@@ -43,8 +43,14 @@ model Order {
   updatedAt             temporal.UpdatedAt
 
   @@index([userId, createdAt])
+  @@index([userId, isDeleted, createdAt])
   @@index([orderStatus, isDeleted, createdAt])
+  @@index([orderStatus, isDeleted, deliveredAt])
   @@index([isDeleted, createdAt])
+  @@index([isDeleted, paymentMethod, createdAt])
+  @@index([isDeleted, paymentStatus, createdAt])
+  @@index([trackingNumber])
+  @@index([phone, createdAt])
   @@map("orders")
 }
 
@@ -70,4 +76,23 @@ model OrderItem {
   @@index([orderId])
   @@index([productId])
   @@map("order_items")
+}
+
+model Coupon {
+  id             ObjectId           @id @map("_id")
+  code           String             @unique
+  description    String?
+  discountType   String
+  discountValue  Double
+  minOrderAmount Double?
+  maxDiscount    Double?
+  usageLimit     Int32?
+  usedCount      Int32?
+  expiresAt      Date?
+  isActive       Bool?
+  createdAt      temporal.CreatedAt
+  updatedAt      temporal.UpdatedAt
+
+  @@index([isActive, createdAt])
+  @@map("coupons")
 }

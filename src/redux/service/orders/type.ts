@@ -24,6 +24,8 @@ export interface ICartItem {
   selectedVariants?: Record<string, string>;
   variationId?: string | null;
   freeShipping?: boolean;
+  maxStock?: number | null;
+  trackStock?: boolean | null;
   categoryName?: string;
   brandName?: string;
 }

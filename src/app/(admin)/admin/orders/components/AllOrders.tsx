@@ -8,21 +8,11 @@ import {
   CheckCircle2,
   TrendingUp,
   RefreshCw,
-  SlidersHorizontal,
-  XCircle,
-  RotateCcw,
 } from 'lucide-react';
 
-import { Card, CardContent } from '@/components/ui/card';
+import { CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table/Table';
 import Pagination from '@/components/shared/Pagination';
 import { useGetAdminOrdersQuery } from '@/redux/service/orders';
@@ -42,6 +32,7 @@ const STATUS_TABS = [
   { label: 'Delivered', value: 'DELIVERED', key: 'delivered' },
   { label: 'Cancelled', value: 'CANCELLED', key: 'cancelled' },
   { label: 'Returned', value: 'RETURNED', key: 'returned' },
+  { label: 'Trash', value: 'TRASH', key: 'trash' },
 ];
 
 const AllOrders = () => {
@@ -63,7 +54,7 @@ const AllOrders = () => {
 
   const getStatusCount = (key: string) => {
     if (!summary) return null;
-    return (summary as any)[key] ?? 0;
+    return (summary as unknown as Record<string, number>)[key] ?? 0;
   };
 
   return (

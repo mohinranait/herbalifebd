@@ -1,7 +1,8 @@
 'use client';
 
-import { useAppDispatch } from '@/hooks/hooks';
+import { useAppDispatch, useAppSelector } from '@/hooks/hooks';
 import { addToCart } from '@/redux/features/cartSlice';
+import { toggleWishlist } from '@/redux/features/wishlistSlice';
 import { ICartItem } from '@/redux/service/orders/type';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
@@ -12,10 +13,12 @@ import Link from 'next/link';
 import ImageGallary from './image-gallary';
 import {
   Building2,
+  Heart,
   MessageSquare,
   Minus,
   Phone,
   Plus,
+  Send,
   Share2,
   ShieldCheck,
   ShoppingCart,
@@ -25,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
+import { computeEffectivePrice } from '@/lib/pricing';
 import RequestQuote from './RequestQuote';
 import VideoSection from './VideoSection';
 import { useRouter } from 'next/navigation';
@@ -33,6 +37,10 @@ import ViewHTML from '@/components/shared/html-viewer/HTMLView';
 import StarRating from '@/components/shared/StarRating';
 import { formatDistanceToNow } from 'date-fns';
 import { useGetCommentByProductIdQuery } from '@/redux/service/comments';
+import {
+  useAskProductQuestionMutation,
+  useGetProductQuestionsQuery,
+} from '@/redux/service/questions';
 import { useTranslation } from '@/hooks/useTranslation';
 
 type Props = {
@@ -44,14 +52,27 @@ const ProductView = ({ product }: Props) => {
   const router = useRouter();
   const { data: appSetting } = useGetAppSettingQuery();
   const dispatch = useAppDispatch();
+  const { user } = useAppSelector((state) => state.auth);
+  const wishlistItems = useAppSelector((state) => state.wishlist?.items || []);
+  const isWishlisted = Boolean(product?.id && wishlistItems.some((w) => w.id === product.id));
+
   const [quantity, setQuantity] = useState(1);
-  const [activeTab, setActiveTab] = useState<'details' | 'reviews'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'reviews' | 'questions'>('details');
+  const [qName, setQName] = useState(user?.name || '');
+  const [qPhone, setQPhone] = useState(user?.phone || '');
+  const [qText, setQText] = useState('');
 
   const { data: getComments } = useGetCommentByProductIdQuery(
     { productId: product?.id || '1', params: 'accessMode=public' },
     { skip: !product?.id }
   );
   const reviews = getComments?.data || [];
+
+  const { data: questionsRes } = useGetProductQuestionsQuery(product?.id || '', {
+    skip: !product?.id,
+  });
+  const [askQuestion, { isLoading: askingQuestion }] = useAskProductQuestionMutation();
+  const questions = questionsRes?.data || [];
 
   const isVariant = product.productType === 'variant';
 
@@ -202,22 +223,17 @@ const ProductView = ({ product }: Props) => {
     return {};
   });
 
-  // Keep selectedAttributes in sync if attributeGroups load/change
-  React.useEffect(() => {
-    if (attributeGroups.length > 0) {
-      setSelectedAttributes((prev) => {
-        let hasChanges = false;
-        const next = { ...prev };
-        attributeGroups.forEach((g) => {
-          if (!next[g.name] || !g.values.includes(next[g.name])) {
-            next[g.name] = g.values[0] || '';
-            hasChanges = true;
-          }
-        });
-        return hasChanges ? next : prev;
-      });
-    }
-  }, [attributeGroups]);
+  // Resolve selected attributes safely without cascading effect setState
+  const resolvedSelectedAttributes = React.useMemo(() => {
+    if (attributeGroups.length === 0) return selectedAttributes;
+    const next = { ...selectedAttributes };
+    attributeGroups.forEach((g) => {
+      if (!next[g.name] || !g.values.includes(next[g.name])) {
+        next[g.name] = g.values[0] || '';
+      }
+    });
+    return next;
+  }, [attributeGroups, selectedAttributes]);
 
   // Helper to find variation from selected attributes map
   const findVariationForAttributes = React.useCallback(
@@ -257,7 +273,7 @@ const ProductView = ({ product }: Props) => {
   // Handle clicking on an attribute option
   const handleSelectAttribute = (groupName: string, value: string) => {
     const updated = {
-      ...selectedAttributes,
+      ...resolvedSelectedAttributes,
       [groupName]: value,
     };
 
@@ -294,8 +310,16 @@ const ProductView = ({ product }: Props) => {
     trackedProductIdRef.current = product.id;
 
     const initialPrice = isVariant
-      ? (product.variations?.[0]?.price || 0) - (product.variations?.[0]?.offerPriceFixed || 0) || 0
-      : (product?.price || 0) - (product?.discountPrice || 0) || 0;
+      ? computeEffectivePrice(
+          product.variations?.[0]?.price,
+          product.variations?.[0]?.offerPriceFixed,
+          product.variations?.[0]?.offerPriceParcent
+        ).finalPrice
+      : computeEffectivePrice(
+          product?.price,
+          product?.discountPrice,
+          product?.discountParcent
+        ).finalPrice;
 
     trackViewContent(appSetting.tracking, {
       id: product.id,
@@ -308,21 +332,27 @@ const ProductView = ({ product }: Props) => {
     });
   }, [product, appSetting?.tracking, isVariant]);
 
-  const price = isVariant
-    ? currentVariation?.price || 0
-    : product.price || 0;
+  const computedPricing = isVariant
+    ? computeEffectivePrice(
+        currentVariation?.price,
+        currentVariation?.offerPriceFixed,
+        currentVariation?.offerPriceParcent
+      )
+    : computeEffectivePrice(
+        product.price,
+        product.discountPrice,
+        product.discountParcent
+      );
 
-  const offerPrice = isVariant
-    ? (currentVariation?.price || 0) - (currentVariation?.offerPriceFixed || 0) || 0
-    : (product?.price || 0) - (product?.discountPrice || 0) || 0;
-
-  const discountPercent = isVariant
-    ? currentVariation?.offerPriceParcent || 0
-    : product.discountParcent || 0;
+  const price = computedPricing.originalPrice;
+  const offerPrice = computedPricing.finalPrice;
+  const discountPercent = computedPricing.discountPercent;
 
   const stock = isVariant
     ? currentVariation?.stock || 0
     : product.stock || 0;
+  const isTrackStock = product.trackStock !== false;
+  const isOutOfStock = isTrackStock && stock <= 0;
 
   const images = React.useMemo(() => {
     const list: string[] = [];
@@ -344,7 +374,7 @@ const ProductView = ({ product }: Props) => {
 
   const areAllAttributesSelected = () => {
     if (attributeGroups.length > 0) {
-      return attributeGroups.every((g) => Boolean(selectedAttributes[g.name]));
+      return attributeGroups.every((g) => Boolean(resolvedSelectedAttributes[g.name]));
     }
     if (isVariant) {
       return Boolean(currentVariation);
@@ -353,7 +383,7 @@ const ProductView = ({ product }: Props) => {
   };
 
   const handleAddToCart = (action: 'cart' | 'order' = 'cart') => {
-    if (stock <= 0) {
+    if (isOutOfStock) {
       toast.error('দুঃখিত, এই পণ্যটি বর্তমানে স্টকে নেই');
       return;
     }
@@ -365,7 +395,7 @@ const ProductView = ({ product }: Props) => {
 
     const sku = isVariant ? (currentVariation?.sku || 'N/A') : 'N/A';
 
-    const selectedVariantsObj: Record<string, string> = { ...selectedAttributes };
+    const selectedVariantsObj: Record<string, string> = { ...resolvedSelectedAttributes };
     if (isVariant && currentVariation) {
       selectedVariantsObj['Option'] = currentVariation.name;
     }
@@ -383,6 +413,8 @@ const ProductView = ({ product }: Props) => {
       selectedVariants: Object.keys(selectedVariantsObj).length > 0 ? selectedVariantsObj : undefined,
       variationId: currentVariation?.id || null,
       freeShipping: Boolean(product?.isFreeShipping),
+      maxStock: stock,
+      trackStock: isTrackStock,
       categoryName: typeof product.category === 'object' ? product.category?.name : undefined,
       brandName: typeof product.brand === 'object' ? product.brand?.name : undefined,
     };
@@ -520,10 +552,14 @@ const ProductView = ({ product }: Props) => {
 
           <span className="text-slate-300">|</span>
 
-          <span className="inline-flex items-center gap-1 text-[#00afc7]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('questions')}
+            className="inline-flex items-center gap-1 text-[#00afc7] hover:underline cursor-pointer"
+          >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span>0 প্রশ্ন ও উত্তর</span>
-          </span>
+            <span>{questions.length} প্রশ্ন ও উত্তর</span>
+          </button>
 
           <span className="text-slate-300">|</span>
 
@@ -535,6 +571,25 @@ const ProductView = ({ product }: Props) => {
             <Share2 className="w-3.5 h-3.5" />
             <span>শেয়ার করুন</span>
           </button>
+
+          {appSetting?.features?.wishlist !== false && (
+            <>
+              <span className="text-slate-300">|</span>
+              <button
+                type="button"
+                onClick={() => {
+                  dispatch(toggleWishlist(product));
+                  toast.success(isWishlisted ? 'উইশলিস্ট থেকে সরানো হয়েছে' : 'উইশলিস্টে যোগ করা হয়েছে');
+                }}
+                className={`inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  isWishlisted ? 'text-rose-500 font-semibold' : 'text-slate-600 hover:text-rose-500'
+                }`}
+              >
+                <Heart className={`w-3.5 h-3.5 ${isWishlisted ? 'fill-rose-500' : ''}`} />
+                <span>{isWishlisted ? 'উইশলিস্টে আছে' : 'উইশলিস্ট'}</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* ----------------------------------------------------------------- */}
@@ -566,7 +621,7 @@ const ProductView = ({ product }: Props) => {
         {attributeGroups.length > 0 && (
           <div className="space-y-3.5 pt-2">
             {attributeGroups.map((group) => {
-              const currentValue = selectedAttributes[group.name] || group.values[0];
+              const currentValue = resolvedSelectedAttributes[group.name] || group.values[0];
 
               return (
                 <div key={group.name} className="space-y-1.5">
@@ -624,7 +679,11 @@ const ProductView = ({ product }: Props) => {
             <div className="flex flex-wrap gap-2.5">
               {product.variations.map((v) => {
                 const isSelected = currentVariation?.name === v.name;
-                const vOffer = (v.price || 0) - (v.offerPriceFixed || 0);
+                const vOffer = computeEffectivePrice(
+                  v.price,
+                  v.offerPriceFixed,
+                  v.offerPriceParcent
+                ).finalPrice;
 
                 return (
                   <button
@@ -653,7 +712,7 @@ const ProductView = ({ product }: Props) => {
         {/* ----------------------------------------------------------------- */}
         {/* QUANTITY SELECTOR                                                 */}
         {/* ----------------------------------------------------------------- */}
-        {stock > 0 && (
+        {!isOutOfStock && (
           <div className="flex items-center gap-3 pt-2">
             <span className="text-xs font-semibold text-slate-700">পরিমাণ:</span>
 
@@ -674,8 +733,10 @@ const ProductView = ({ product }: Props) => {
 
               <button
                 type="button"
-                onClick={() => setQuantity(Math.min(stock, quantity + 1))}
-                disabled={quantity >= stock}
+                onClick={() =>
+                  setQuantity(isTrackStock ? Math.min(stock, quantity + 1) : quantity + 1)
+                }
+                disabled={isTrackStock && quantity >= stock}
                 className="w-8 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40 transition-colors cursor-pointer"
                 aria-label="Increase quantity"
               >
@@ -684,7 +745,7 @@ const ProductView = ({ product }: Props) => {
             </div>
 
             <span className="text-xs text-slate-500">
-              ({stock > 10 ? 'স্টকে আছে' : `মাত্র ${stock} টি বাকি`})
+              ({!isTrackStock || stock > 10 ? 'স্টকে আছে' : `মাত্র ${stock} টি বাকি`})
             </span>
           </div>
         )}
@@ -698,7 +759,7 @@ const ProductView = ({ product }: Props) => {
             <button
               type="button"
               onClick={() => handleAddToCart('cart')}
-              disabled={stock === 0 || !areAllAttributesSelected()}
+              disabled={isOutOfStock || !areAllAttributesSelected()}
               className="w-full h-11 sm:h-12 rounded-lg font-bold text-xs sm:text-sm md:text-base text-white bg-[#00afc7] hover:bg-[#009bb0] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -709,7 +770,7 @@ const ProductView = ({ product }: Props) => {
             <button
               type="button"
               onClick={() => handleAddToCart('order')}
-              disabled={stock === 0 || !areAllAttributesSelected()}
+              disabled={isOutOfStock || !areAllAttributesSelected()}
               className="w-full h-11 sm:h-12 rounded-lg font-bold text-xs sm:text-sm md:text-base text-white bg-brand hover:bg-brand-hover transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
             >
               <Zap className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
@@ -844,6 +905,18 @@ const ProductView = ({ product }: Props) => {
               {t["ratings-and-reviews"] || "রেটিং ও রিভিউ"} ({reviews?.length || 0})
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('questions')}
+            className={`pb-2.5 transition-colors cursor-pointer ${
+              activeTab === 'questions'
+                ? 'border-b-2 border-[#00afc7] text-[#00afc7] font-bold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            প্রশ্ন ও উত্তর ({questions.length})
+          </button>
         </div>
 
         {/* ----------------------------------------------------------------- */}
@@ -920,6 +993,107 @@ const ProductView = ({ product }: Props) => {
             ) : (
               <div className="text-center py-8 text-slate-400 text-sm">
                 এখনো কোনো রিভিউ পাওয়া যায়নি
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'questions' && (
+          <div className="pt-3 space-y-5">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const nameVal = (qName || user?.name || '').trim();
+                if (!nameVal) {
+                  toast.error('অনুগ্রহ করে আপনার নাম লিখুন');
+                  return;
+                }
+                if (!qText.trim() || qText.trim().length < 4) {
+                  toast.error('অনুগ্রহ করে আপনার প্রশ্নটি লিখুন');
+                  return;
+                }
+                try {
+                  await askQuestion({
+                    productId: product.id,
+                    userName: nameVal,
+                    userPhone: (qPhone || user?.phone || '').trim() || undefined,
+                    question: qText.trim(),
+                  }).unwrap();
+                  setQText('');
+                  toast.success('আপনার প্রশ্নটি জমা দেওয়া হয়েছে!');
+                } catch (err: unknown) {
+                  const msg =
+                    (err as { data?: { message?: string } })?.data?.message ||
+                    'প্রশ্ন পাঠাতে সমস্যা হয়েছে';
+                  toast.error(msg);
+                }
+              }}
+              className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
+            >
+              <h4 className="text-sm font-bold text-slate-800">পণ্য সম্পর্কে প্রশ্ন করুন</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={qName || user?.name || ''}
+                  onChange={(e) => setQName(e.target.value)}
+                  placeholder="আপনার নাম *"
+                  className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-[#00afc7]"
+                />
+                <input
+                  type="tel"
+                  value={qPhone || user?.phone || ''}
+                  onChange={(e) => setQPhone(e.target.value)}
+                  placeholder="মোবাইল নম্বর (ঐচ্ছিক)"
+                  className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-[#00afc7]"
+                />
+              </div>
+              <textarea
+                value={qText}
+                onChange={(e) => setQText(e.target.value)}
+                placeholder="এই পণ্যটি সম্পর্কে আপনার প্রশ্ন লিখুন..."
+                rows={2}
+                className="w-full p-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-[#00afc7]"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={askingQuestion}
+                  className="px-4 h-9 rounded-lg bg-[#00afc7] hover:bg-[#009bb0] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{askingQuestion ? 'পাঠানো হচ্ছে...' : 'প্রশ্ন পাঠান'}</span>
+                </button>
+              </div>
+            </form>
+
+            {questions.length > 0 ? (
+              <div className="divide-y divide-slate-100 bg-white border border-slate-200 rounded-xl px-4">
+                {questions.map((item) => (
+                  <div key={item.id} className="py-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-800">
+                        প্রশ্ন: {item.question}
+                      </p>
+                      <span className="text-[11px] text-slate-400 shrink-0">
+                        {item.userName}
+                      </span>
+                    </div>
+                    {item.answer ? (
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs sm:text-sm text-slate-700">
+                        <span className="font-bold text-[#00afc7] mr-1.5">উত্তর:</span>
+                        {item.answer}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-amber-600 font-medium">
+                        উত্তর অপেক্ষমাণ (শীঘ্রই উত্তর দেওয়া হবে)
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-400 text-sm">
+                এই পণ্য সম্পর্কে এখনো কোনো প্রশ্ন করা হয়নি
               </div>
             )}
           </div>

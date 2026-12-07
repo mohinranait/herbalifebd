@@ -34,9 +34,12 @@ export async function GET(
       collection = collection.where({ isApproved: true });
     }
 
+    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") || "100", 10) || 100));
+
     const comments = await collection
       .include("user", (u: any) => u.select("id", "name"))
       .orderBy((c: any) => c.createdAt.desc())
+      .limit(limit)
       .all();
 
     const formatted = comments.map((c: any) => ({

@@ -1,6 +1,9 @@
 import { getAuthUser } from "@/lib/authUser";
 import { db } from "@/prisma/db";
 import { TOrderStatus } from "@/redux/service/orders/type";
+import { acc } from "@prisma/orm-mongo/query-builder";
+import { ObjectId } from "@prisma/orm-mongo/bson";
+import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -23,11 +26,33 @@ export async function GET() {
       );
     }
 
-    const orders = await db.orm.public.Order
-      .where({ userId, isDeleted: false })
-      .select("orderStatus", "total", "discount")
-      .all();
+    const runtime = await db.runtime();
+    const userObjId = /^[a-f\d]{24}$/i.test(userId) ? new ObjectId(userId) : userId;
 
+    const plan = db.query
+      .from("orders")
+      .match(
+        MongoAndExpr.of([
+          MongoFieldFilter.eq("userId", userObjId as unknown as string),
+          MongoFieldFilter.neq("isDeleted", true),
+        ])
+      )
+      .group((o) => ({
+        _id: o.orderStatus,
+        count: acc.count(),
+        totalShopping: acc.sum(o.total),
+        totalSaving: acc.sum(o.discount),
+      }))
+      .build();
+
+    const rows = (await runtime.query(plan)) as Array<{
+      _id?: string | null;
+      count?: number;
+      totalShopping?: number;
+      totalSaving?: number;
+    }>;
+
+    let totalOrders = 0;
     let totalShopping = 0;
     let totalSaving = 0;
 
@@ -41,13 +66,15 @@ export async function GET() {
       RETURNED: 0,
     };
 
-    for (const order of orders) {
-      totalShopping += order.total || 0;
-      totalSaving += order.discount || 0;
+    for (const row of rows) {
+      const cnt = Number(row.count) || 0;
+      totalOrders += cnt;
+      totalShopping += Number(row.totalShopping) || 0;
+      totalSaving += Number(row.totalSaving) || 0;
 
-      const status = order.orderStatus as TOrderStatus;
+      const status = String(row._id || "PENDING").toUpperCase() as TOrderStatus;
       if (ordersByStatus[status] !== undefined) {
-        ordersByStatus[status] += 1;
+        ordersByStatus[status] += cnt;
       }
     }
 
@@ -55,7 +82,7 @@ export async function GET() {
       success: true,
       message: "Customer analytics fetched successfully",
       data: {
-        totalOrders: orders.length,
+        totalOrders,
         totalShopping,
         totalSaving,
         ordersByStatus,

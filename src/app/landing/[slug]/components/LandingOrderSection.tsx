@@ -5,9 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   ShoppingBag,
-  User,
   Truck,
-  CheckCircle2,
   ShieldCheck,
   AlertCircle,
   Loader2,
@@ -18,6 +16,7 @@ import {
   Check,
 } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
+import { computeEffectivePrice } from '@/lib/pricing';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
 import { ICartItem } from '@/redux/service/orders/type';
 import { IAppSettings } from '@/models/app-setting';
@@ -47,8 +46,11 @@ export default function LandingOrderSection({
   const { user } = useAppSelector((state) => state.auth);
   const [createOrder, { isLoading }] = useCreateOrderMutation();
 
-  const isVariant = product.productType === 'variant' && Boolean(product.variations && product.variations.length > 0);
-  const variations: IProductVariant[] = product.variations || [];
+  const variations: IProductVariant[] = useMemo(
+    () => product.variations || [],
+    [product.variations]
+  );
+  const isVariant = product.productType === 'variant' && variations.length > 0;
 
   // ---------------------------------------------------------------------------
   // VARIANT SELECTION & QUANTITIES STATE
@@ -104,11 +106,11 @@ export default function LandingOrderSection({
   const selectedItems = useMemo(() => {
     if (!isVariant || variations.length === 0) {
       // Single product calculation
-      const singlePrice = product.price || 0;
-      const singleOfferPrice =
-        product.discountPrice && product.discountPrice > 0
-          ? Math.max(0, singlePrice - product.discountPrice)
-          : singlePrice;
+      const singleComputed = computeEffectivePrice(
+        product.price,
+        product.discountPrice,
+        product.discountParcent
+      );
 
       return [
         {
@@ -117,8 +119,8 @@ export default function LandingOrderSection({
           variantName: null,
           image: product.thumbnail || product.gallery?.[0] || '/images/placeholder.png',
           sku: 'N/A',
-          price: singlePrice,
-          offerPrice: singleOfferPrice,
+          price: singleComputed.originalPrice,
+          offerPrice: singleComputed.finalPrice,
           quantity: singleProductQty,
           stock: product.stock ?? 15,
           rawVariant: null as IProductVariant | null,
@@ -144,11 +146,11 @@ export default function LandingOrderSection({
       const id = v.id || v.name;
       const state = selectedVariantsMap[id];
       if (state && state.selected && state.quantity > 0) {
-        const vPrice = v.price || 0;
-        const vOfferPrice =
-          v.offerPriceFixed && v.offerPriceFixed > 0
-            ? Math.max(0, vPrice - v.offerPriceFixed)
-            : vPrice;
+        const variantComputed = computeEffectivePrice(
+          v.price,
+          v.offerPriceFixed,
+          v.offerPriceParcent
+        );
 
         const img =
           (v.images && v.images.length > 0 ? v.images[0] : null) ||
@@ -162,8 +164,8 @@ export default function LandingOrderSection({
           variantName: v.name,
           image: img,
           sku: v.sku || 'N/A',
-          price: vPrice,
-          offerPrice: vOfferPrice,
+          price: variantComputed.originalPrice,
+          offerPrice: variantComputed.finalPrice,
           quantity: state.quantity,
           stock: v.stock ?? 10,
           rawVariant: v,
@@ -187,16 +189,23 @@ export default function LandingOrderSection({
     ];
   }, [appSetting]);
 
-  const [selectedZone, setSelectedZone] = useState<{ areaName: string; fee: number }>(() => {
-    return shippingZones[0] || { areaName: 'ঢাকার ভিতরে', fee: 60 };
-  });
+  const [selectedZoneState, setSelectedZone] = useState<{ areaName: string; fee: number } | null>(null);
 
-  const isFreeShipping = Boolean(product.isFreeShipping);
-  const deliveryCharge = isFreeShipping ? 0 : selectedZone.fee;
+  const selectedZone = useMemo(() => {
+    if (selectedZoneState && shippingZones.some((z) => z.areaName === selectedZoneState.areaName)) {
+      return selectedZoneState;
+    }
+    return shippingZones[0] || { areaName: 'ঢাকার ভিতরে', fee: 60 };
+  }, [shippingZones, selectedZoneState]);
 
   const itemsSubtotal = useMemo(() => {
     return selectedItems.reduce((acc, item) => acc + item.offerPrice * item.quantity, 0);
   }, [selectedItems]);
+
+  const freeShippingThreshold = Number(appSetting?.shipping?.freeShippingThreshold) || 0;
+  const qualifiesForFreeShipping = freeShippingThreshold > 0 && itemsSubtotal >= freeShippingThreshold;
+  const isFreeShipping = Boolean(product.isFreeShipping) || qualifiesForFreeShipping;
+  const deliveryCharge = isFreeShipping ? 0 : selectedZone.fee;
 
   const grandTotal = itemsSubtotal + deliveryCharge;
 

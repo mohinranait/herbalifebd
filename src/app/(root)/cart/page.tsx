@@ -199,6 +199,11 @@ function CartPageContent() {
 
                       <button
                         type="button"
+                        disabled={
+                          item.trackStock !== false &&
+                          typeof item.maxStock === "number" &&
+                          item.quantity >= item.maxStock
+                        }
                         onClick={() =>
                           dispatch(
                             updateCartQuantity({
@@ -209,7 +214,7 @@ function CartPageContent() {
                             })
                           )
                         }
-                        className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-brand transition-colors cursor-pointer"
+                        className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-brand disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>

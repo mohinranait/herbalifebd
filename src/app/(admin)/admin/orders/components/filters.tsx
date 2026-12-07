@@ -49,7 +49,9 @@ const Filters = ({ setParams, selectedStatus = "all", setSelectedStatus }: Props
       params.append("search", debouncedSearch.trim());
     }
 
-    if (selectedStatus && selectedStatus !== "all") {
+    if (selectedStatus === "TRASH") {
+      params.append("isDelete", "true");
+    } else if (selectedStatus && selectedStatus !== "all") {
       params.append("status", selectedStatus);
     }
 

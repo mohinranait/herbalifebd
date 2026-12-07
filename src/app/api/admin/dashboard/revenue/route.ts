@@ -1,15 +1,14 @@
 import { db } from "@/prisma/db";
+import { acc, fn } from "@prisma/orm-mongo/query-builder";
+import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { format } from "date-fns";
 import { NextRequest, NextResponse } from "next/server";
 
-type QueryFieldAccessor = Record<
-  string,
-  {
-    ne: (val: unknown) => unknown;
-    gte: (val: unknown) => unknown;
-    asc: () => unknown;
-  }
->;
+const BD_OFFSET_MS = 6 * 60 * 60 * 1000;
+
+function toBdDate(d: Date): Date {
+  return new Date(d.getTime() + BD_OFFSET_MS);
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,85 +16,129 @@ export async function GET(req: NextRequest) {
     const period = searchParams.get("period") || "week";
 
     const now = new Date();
-    const startDate = new Date();
+    const bdNow = toBdDate(now);
+    let startDate: Date;
+    let dateFormatStr = "%Y-%m-%d";
 
     if (period === "today") {
-      startDate.setHours(0, 0, 0, 0);
-    } else if (period === "week") {
-      startDate.setDate(now.getDate() - 6);
-      startDate.setHours(0, 0, 0, 0);
+      // Midnight 00:00:00 Asia/Dhaka in UTC
+      startDate = new Date(
+        Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth(), bdNow.getUTCDate(), 0, 0, 0, 0) -
+          BD_OFFSET_MS
+      );
+      dateFormatStr = "%H";
     } else if (period === "year") {
-      startDate.setMonth(now.getMonth() - 11);
-      startDate.setDate(1);
-      startDate.setHours(0, 0, 0, 0);
+      startDate = new Date(
+        Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth() - 11, 1, 0, 0, 0, 0) - BD_OFFSET_MS
+      );
+      dateFormatStr = "%Y-%m";
     } else {
-      // month (last 30 days)
-      startDate.setDate(now.getDate() - 29);
-      startDate.setHours(0, 0, 0, 0);
+      const daysBack = period === "week" ? 6 : 29;
+      startDate = new Date(
+        Date.UTC(
+          bdNow.getUTCFullYear(),
+          bdNow.getUTCMonth(),
+          bdNow.getUTCDate() - daysBack,
+          0,
+          0,
+          0,
+          0
+        ) - BD_OFFSET_MS
+      );
+      dateFormatStr = "%Y-%m-%d";
     }
 
-    const orders = await db.orm.public.Order
-      .where({ orderStatus: "DELIVERED" })
-      .where((o: QueryFieldAccessor) => o.isDeleted.ne(true))
-      .where((o: QueryFieldAccessor) => o.createdAt.gte(startDate))
-      .select("createdAt", "total")
-      .orderBy((o: QueryFieldAccessor) => o.createdAt.asc())
-      .all();
+    // Aggregate revenue and order count directly in MongoDB (no full-collection load)
+    const runtime = await db.runtime();
+    const plan = db.query
+      .from("orders")
+      .match(
+        MongoAndExpr.of([
+          MongoFieldFilter.eq("orderStatus", "DELIVERED"),
+          MongoFieldFilter.neq("isDeleted", true),
+          MongoFieldFilter.gte("createdAt", startDate),
+        ])
+      )
+      .group((o) => ({
+        _id: fn.dateToString({
+          date: o.createdAt,
+          format: fn.literal(dateFormatStr),
+          timezone: fn.literal("+06:00"),
+        }),
+        revenue: acc.sum(o.total),
+        orders: acc.count(),
+      }))
+      .build();
+
+    const rows = (await runtime.query(plan)) as Array<{
+      _id?: string | null;
+      revenue?: number;
+      orders?: number;
+    }>;
+
+    const byKey = new Map<string, { revenue: number; orders: number }>();
+    for (const r of rows) {
+      if (r._id) {
+        byKey.set(String(r._id), {
+          revenue: Number(r.revenue) || 0,
+          orders: Number(r.orders) || 0,
+        });
+      }
+    }
 
     // Pre-populate time slots so the chart renders a continuous line
     const slots: { id: string; label: string; revenue: number; orders: number }[] = [];
 
     if (period === "today") {
-      const currentHour = now.getHours();
+      const currentHour = bdNow.getUTCHours();
       for (let h = 0; h <= currentHour; h++) {
-        const hStr = h < 10 ? `0${h}` : `${h}`;
-        const label = format(new Date().setHours(h, 0, 0, 0), "ha");
-        slots.push({ id: hStr, label, revenue: 0, orders: 0 });
-      }
-
-      for (const order of orders) {
-        const orderHour = new Date(order.createdAt).getHours();
-        const found = slots.find((s) => parseInt(s.id, 10) === orderHour);
-        if (found) {
-          found.revenue += Number(order.total) || 0;
-          found.orders += 1;
-        }
+        const id = h < 10 ? `0${h}` : `${h}`;
+        const labelDate = new Date(2026, 0, 1, h, 0, 0, 0);
+        const label = format(labelDate, "ha");
+        const bucket = byKey.get(id);
+        slots.push({
+          id,
+          label,
+          revenue: bucket ? Math.round(bucket.revenue * 100) / 100 : 0,
+          orders: bucket?.orders || 0,
+        });
       }
     } else if (period === "year") {
-      // Last 12 months
       for (let i = 11; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const id = format(d, "yyyy-MM");
-        const label = format(d, "MMM yyyy");
-        slots.push({ id, label, revenue: 0, orders: 0 });
-      }
-
-      for (const order of orders) {
-        const mKey = format(new Date(order.createdAt), "yyyy-MM");
-        const found = slots.find((s) => s.id === mKey);
-        if (found) {
-          found.revenue += Number(order.total) || 0;
-          found.orders += 1;
-        }
+        const d = new Date(Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth() - i, 1));
+        const y = d.getUTCFullYear();
+        const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const id = `${y}-${m}`;
+        const label = format(new Date(y, d.getUTCMonth(), 1), "MMM yyyy");
+        const bucket = byKey.get(id);
+        slots.push({
+          id,
+          label,
+          revenue: bucket ? Math.round(bucket.revenue * 100) / 100 : 0,
+          orders: bucket?.orders || 0,
+        });
       }
     } else {
-      // Days (7 days for week, 30 days for month)
       const numDays = period === "week" ? 7 : 30;
       for (let i = numDays - 1; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(now.getDate() - i);
-        const id = format(d, "yyyy-MM-dd");
-        const label = format(d, period === "week" ? "EEE, dd MMM" : "dd MMM");
-        slots.push({ id, label, revenue: 0, orders: 0 });
-      }
-
-      for (const order of orders) {
-        const dKey = format(new Date(order.createdAt), "yyyy-MM-dd");
-        const found = slots.find((s) => s.id === dKey);
-        if (found) {
-          found.revenue += Number(order.total) || 0;
-          found.orders += 1;
-        }
+        const d = new Date(
+          Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth(), bdNow.getUTCDate() - i)
+        );
+        const y = d.getUTCFullYear();
+        const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const day = String(d.getUTCDate()).padStart(2, "0");
+        const id = `${y}-${m}-${day}`;
+        const label = format(
+          new Date(y, d.getUTCMonth(), d.getUTCDate()),
+          period === "week" ? "EEE, dd MMM" : "dd MMM"
+        );
+        const bucket = byKey.get(id);
+        slots.push({
+          id,
+          label,
+          revenue: bucket ? Math.round(bucket.revenue * 100) / 100 : 0,
+          orders: bucket?.orders || 0,
+        });
       }
     }
 

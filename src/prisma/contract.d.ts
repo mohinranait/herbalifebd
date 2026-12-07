@@ -22,9 +22,9 @@ import type {
 } from '@prisma/orm-mongo/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'f9f039be79ac6a2321f58e8c5cc63723d7f9fa93d54aa236aba6fff1da9bb146'>;
+  StorageHashBase<'b75b0d53ef5e4f20bcd01f9a4e6d7222eb416b429db50a8f61839162eb7cf2fd'>;
 export type ExecutionHash =
-  ExecutionHashBase<'1c0dfe3a6c1d3bb5477e1a8299b10be2909cb255a024b7bea56b2702c745892c'>;
+  ExecutionHashBase<'f9b8fa12633fdf5f9373d82a69fa11cda8f2907de7e2b4de7bf54ca6e715580a'>;
 export type ProfileHash =
   ProfileHashBase<'251b3ce23f6c9f561892e7c1af9d2cc941a13d64ba1aa7226b90036b09568cc3'>;
 
@@ -198,6 +198,22 @@ export namespace Models {
     updatedAt: FieldOutputTypes['__unbound__']['Contact']['updatedAt'];
     readonly [RelationKeys]?: never;
   };
+  export type unbound_Coupon = {
+    code: FieldOutputTypes['__unbound__']['Coupon']['code'];
+    createdAt: FieldOutputTypes['__unbound__']['Coupon']['createdAt'];
+    description: FieldOutputTypes['__unbound__']['Coupon']['description'];
+    discountType: FieldOutputTypes['__unbound__']['Coupon']['discountType'];
+    discountValue: FieldOutputTypes['__unbound__']['Coupon']['discountValue'];
+    expiresAt: FieldOutputTypes['__unbound__']['Coupon']['expiresAt'];
+    id: FieldOutputTypes['__unbound__']['Coupon']['id'];
+    isActive: FieldOutputTypes['__unbound__']['Coupon']['isActive'];
+    maxDiscount: FieldOutputTypes['__unbound__']['Coupon']['maxDiscount'];
+    minOrderAmount: FieldOutputTypes['__unbound__']['Coupon']['minOrderAmount'];
+    updatedAt: FieldOutputTypes['__unbound__']['Coupon']['updatedAt'];
+    usageLimit: FieldOutputTypes['__unbound__']['Coupon']['usageLimit'];
+    usedCount: FieldOutputTypes['__unbound__']['Coupon']['usedCount'];
+    readonly [RelationKeys]?: never;
+  };
   export type unbound_Expense = {
     amount: FieldOutputTypes['__unbound__']['Expense']['amount'];
     category: FieldOutputTypes['__unbound__']['Expense']['category'];
@@ -299,6 +315,7 @@ export namespace Models {
     dimensionWidth: FieldOutputTypes['__unbound__']['Product']['dimensionWidth'];
     discountParcent: FieldOutputTypes['__unbound__']['Product']['discountParcent'];
     discountPrice: FieldOutputTypes['__unbound__']['Product']['discountPrice'];
+    effectivePrice: FieldOutputTypes['__unbound__']['Product']['effectivePrice'];
     gallery: FieldOutputTypes['__unbound__']['Product']['gallery'];
     id: FieldOutputTypes['__unbound__']['Product']['id'];
     isDelete: FieldOutputTypes['__unbound__']['Product']['isDelete'];
@@ -328,6 +345,20 @@ export namespace Models {
     category: unbound_Category | null;
     variations: unbound_ProductVariation[];
     readonly [RelationKeys]?: 'brand' | 'category' | 'variations';
+  };
+  export type unbound_ProductQuestion = {
+    answer: FieldOutputTypes['__unbound__']['ProductQuestion']['answer'];
+    answeredAt: FieldOutputTypes['__unbound__']['ProductQuestion']['answeredAt'];
+    createdAt: FieldOutputTypes['__unbound__']['ProductQuestion']['createdAt'];
+    id: FieldOutputTypes['__unbound__']['ProductQuestion']['id'];
+    isPublished: FieldOutputTypes['__unbound__']['ProductQuestion']['isPublished'];
+    productId: FieldOutputTypes['__unbound__']['ProductQuestion']['productId'];
+    question: FieldOutputTypes['__unbound__']['ProductQuestion']['question'];
+    updatedAt: FieldOutputTypes['__unbound__']['ProductQuestion']['updatedAt'];
+    userId: FieldOutputTypes['__unbound__']['ProductQuestion']['userId'];
+    userName: FieldOutputTypes['__unbound__']['ProductQuestion']['userName'];
+    userPhone: FieldOutputTypes['__unbound__']['ProductQuestion']['userPhone'];
+    readonly [RelationKeys]?: never;
   };
   export type unbound_ProductVariation = {
     attributeConfig: FieldOutputTypes['__unbound__']['ProductVariation']['attributeConfig'];
@@ -421,12 +452,14 @@ export declare const models: {
     Category: Models.unbound_Category;
     Comment: Models.unbound_Comment;
     Contact: Models.unbound_Contact;
+    Coupon: Models.unbound_Coupon;
     Expense: Models.unbound_Expense;
     Faq: Models.unbound_Faq;
     Media: Models.unbound_Media;
     Order: Models.unbound_Order;
     OrderItem: Models.unbound_OrderItem;
     Product: Models.unbound_Product;
+    ProductQuestion: Models.unbound_ProductQuestion;
     ProductVariation: Models.unbound_ProductVariation;
     RequestQuote: Models.unbound_RequestQuote;
     SiteContent: Models.unbound_SiteContent;
@@ -876,6 +909,57 @@ type ContractBase = Omit<
                 readonly validationLevel: 'strict';
               };
             };
+            readonly coupons: {
+              readonly indexes: readonly [
+                {
+                  readonly keys: readonly [{ readonly direction: 1; readonly field: 'code' }];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'code_1';
+                  readonly unique: true;
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'isActive' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'isActive_1_createdAt_1';
+                },
+              ];
+              readonly kind: 'mongo-collection';
+              readonly validator: {
+                readonly jsonSchema: {
+                  readonly additionalProperties: false;
+                  readonly bsonType: 'object';
+                  readonly properties: {
+                    readonly _id: { readonly bsonType: 'objectId' };
+                    readonly code: { readonly bsonType: 'string' };
+                    readonly createdAt: { readonly bsonType: 'date' };
+                    readonly description: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly discountType: { readonly bsonType: 'string' };
+                    readonly discountValue: { readonly bsonType: 'double' };
+                    readonly expiresAt: { readonly bsonType: readonly ['null', 'date'] };
+                    readonly isActive: { readonly bsonType: readonly ['null', 'bool'] };
+                    readonly maxDiscount: { readonly bsonType: readonly ['null', 'double'] };
+                    readonly minOrderAmount: { readonly bsonType: readonly ['null', 'double'] };
+                    readonly updatedAt: { readonly bsonType: 'date' };
+                    readonly usageLimit: { readonly bsonType: readonly ['null', 'int'] };
+                    readonly usedCount: { readonly bsonType: readonly ['null', 'int'] };
+                  };
+                  readonly required: readonly [
+                    '_id',
+                    'code',
+                    'createdAt',
+                    'discountType',
+                    'discountValue',
+                    'updatedAt',
+                  ];
+                };
+                readonly kind: 'mongo-validator';
+                readonly validationAction: 'error';
+                readonly validationLevel: 'strict';
+              };
+            };
             readonly expenses: {
               readonly indexes: readonly [
                 {
@@ -1059,6 +1143,15 @@ type ContractBase = Omit<
                 },
                 {
                   readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'userId' },
+                    { readonly direction: 1; readonly field: 'isDeleted' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'userId_1_isDeleted_1_createdAt_1';
+                },
+                {
+                  readonly keys: readonly [
                     { readonly direction: 1; readonly field: 'orderStatus' },
                     { readonly direction: 1; readonly field: 'isDeleted' },
                     { readonly direction: 1; readonly field: 'createdAt' },
@@ -1068,11 +1161,53 @@ type ContractBase = Omit<
                 },
                 {
                   readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'orderStatus' },
+                    { readonly direction: 1; readonly field: 'isDeleted' },
+                    { readonly direction: 1; readonly field: 'deliveredAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'orderStatus_1_isDeleted_1_deliveredAt_1';
+                },
+                {
+                  readonly keys: readonly [
                     { readonly direction: 1; readonly field: 'isDeleted' },
                     { readonly direction: 1; readonly field: 'createdAt' },
                   ];
                   readonly kind: 'mongo-index';
                   readonly name: 'isDeleted_1_createdAt_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'isDeleted' },
+                    { readonly direction: 1; readonly field: 'paymentMethod' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'isDeleted_1_paymentMethod_1_createdAt_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'isDeleted' },
+                    { readonly direction: 1; readonly field: 'paymentStatus' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'isDeleted_1_paymentStatus_1_createdAt_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'trackingNumber' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'trackingNumber_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'phone' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'phone_1_createdAt_1';
                 },
               ];
               readonly kind: 'mongo-collection';
@@ -1145,6 +1280,50 @@ type ContractBase = Omit<
                     'totalItems',
                     'totalQuantity',
                     'updatedAt',
+                  ];
+                };
+                readonly kind: 'mongo-validator';
+                readonly validationAction: 'error';
+                readonly validationLevel: 'strict';
+              };
+            };
+            readonly product_questions: {
+              readonly indexes: readonly [
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'productId' },
+                    { readonly direction: 1; readonly field: 'isPublished' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'productId_1_isPublished_1_createdAt_1';
+                },
+              ];
+              readonly kind: 'mongo-collection';
+              readonly validator: {
+                readonly jsonSchema: {
+                  readonly additionalProperties: false;
+                  readonly bsonType: 'object';
+                  readonly properties: {
+                    readonly _id: { readonly bsonType: 'objectId' };
+                    readonly answer: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly answeredAt: { readonly bsonType: readonly ['null', 'date'] };
+                    readonly createdAt: { readonly bsonType: 'date' };
+                    readonly isPublished: { readonly bsonType: readonly ['null', 'bool'] };
+                    readonly productId: { readonly bsonType: 'objectId' };
+                    readonly question: { readonly bsonType: 'string' };
+                    readonly updatedAt: { readonly bsonType: 'date' };
+                    readonly userId: { readonly bsonType: readonly ['null', 'objectId'] };
+                    readonly userName: { readonly bsonType: 'string' };
+                    readonly userPhone: { readonly bsonType: readonly ['null', 'string'] };
+                  };
+                  readonly required: readonly [
+                    '_id',
+                    'createdAt',
+                    'productId',
+                    'question',
+                    'updatedAt',
+                    'userName',
                   ];
                 };
                 readonly kind: 'mongo-validator';
@@ -1313,6 +1492,49 @@ type ContractBase = Omit<
                   readonly kind: 'mongo-index';
                   readonly name: 'status_1_isDelete_1_price_1';
                 },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'status' },
+                    { readonly direction: 1; readonly field: 'isDelete' },
+                    { readonly direction: 1; readonly field: 'effectivePrice' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'status_1_isDelete_1_effectivePrice_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'status' },
+                    { readonly direction: 1; readonly field: 'isDelete' },
+                    { readonly direction: 1; readonly field: 'discountPrice' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'status_1_isDelete_1_discountPrice_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'status' },
+                    { readonly direction: 1; readonly field: 'isDelete' },
+                    { readonly direction: 1; readonly field: 'discountParcent' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'status_1_isDelete_1_discountParcent_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'isDelete' },
+                    { readonly direction: 1; readonly field: 'totalSold' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'isDelete_1_totalSold_1';
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'isDelete' },
+                    { readonly direction: 1; readonly field: 'stock' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'isDelete_1_stock_1';
+                },
               ];
               readonly kind: 'mongo-collection';
               readonly validator: {
@@ -1331,6 +1553,7 @@ type ContractBase = Omit<
                     readonly dimensionWidth: { readonly bsonType: readonly ['null', 'double'] };
                     readonly discountParcent: { readonly bsonType: readonly ['null', 'double'] };
                     readonly discountPrice: { readonly bsonType: readonly ['null', 'double'] };
+                    readonly effectivePrice: { readonly bsonType: readonly ['null', 'double'] };
                     readonly gallery: {
                       readonly bsonType: 'array';
                       readonly items: { readonly bsonType: 'string' };
@@ -1549,6 +1772,14 @@ type ContractBase = Omit<
                   readonly name: 'phone_1';
                   readonly unique: true;
                 },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'role' },
+                    { readonly direction: 1; readonly field: 'createdAt' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'role_1_createdAt_1';
+                },
               ];
               readonly kind: 'mongo-collection';
               readonly validator: {
@@ -1615,6 +1846,7 @@ type ContractBase = Omit<
       readonly namespace: '__unbound__' & NamespaceId;
       readonly model: 'Contact';
     };
+    readonly coupons: { readonly namespace: '__unbound__' & NamespaceId; readonly model: 'Coupon' };
     readonly expenses: {
       readonly namespace: '__unbound__' & NamespaceId;
       readonly model: 'Expense';
@@ -1626,6 +1858,10 @@ type ContractBase = Omit<
       readonly model: 'OrderItem';
     };
     readonly orders: { readonly namespace: '__unbound__' & NamespaceId; readonly model: 'Order' };
+    readonly product_questions: {
+      readonly namespace: '__unbound__' & NamespaceId;
+      readonly model: 'ProductQuestion';
+    };
     readonly product_variations: {
       readonly namespace: '__unbound__' & NamespaceId;
       readonly model: 'ProductVariation';
@@ -2213,6 +2449,81 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly Coupon: {
+            readonly fields: {
+              readonly code: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly description: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly discountType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly discountValue: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
+              };
+              readonly expiresAt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
+              };
+              readonly isActive: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
+              readonly maxDiscount: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
+              };
+              readonly minOrderAmount: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly usageLimit: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/int32@1' };
+              };
+              readonly usedCount: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/int32@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly collection: 'coupons';
+              readonly fields: {
+                readonly code: { readonly field: 'code' };
+                readonly createdAt: { readonly field: 'createdAt' };
+                readonly description: { readonly field: 'description' };
+                readonly discountType: { readonly field: 'discountType' };
+                readonly discountValue: { readonly field: 'discountValue' };
+                readonly expiresAt: { readonly field: 'expiresAt' };
+                readonly id: { readonly field: '_id' };
+                readonly isActive: { readonly field: 'isActive' };
+                readonly maxDiscount: { readonly field: 'maxDiscount' };
+                readonly minOrderAmount: { readonly field: 'minOrderAmount' };
+                readonly updatedAt: { readonly field: 'updatedAt' };
+                readonly usageLimit: { readonly field: 'usageLimit' };
+                readonly usedCount: { readonly field: 'usedCount' };
+              };
+            };
+          };
           readonly Expense: {
             readonly fields: {
               readonly amount: {
@@ -2703,6 +3014,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
               };
+              readonly effectivePrice: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
+              };
               readonly gallery: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
@@ -2857,6 +3172,7 @@ type ContractBase = Omit<
                 readonly dimensionWidth: { readonly field: 'dimensionWidth' };
                 readonly discountParcent: { readonly field: 'discountParcent' };
                 readonly discountPrice: { readonly field: 'discountPrice' };
+                readonly effectivePrice: { readonly field: 'effectivePrice' };
                 readonly gallery: { readonly field: 'gallery' };
                 readonly id: { readonly field: '_id' };
                 readonly isDelete: { readonly field: 'isDelete' };
@@ -2882,6 +3198,71 @@ type ContractBase = Omit<
                 readonly updatedAt: { readonly field: 'updatedAt' };
                 readonly videoUrl: { readonly field: 'videoUrl' };
                 readonly weight: { readonly field: 'weight' };
+              };
+            };
+          };
+          readonly ProductQuestion: {
+            readonly fields: {
+              readonly answer: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly answeredAt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
+              };
+              readonly isPublished: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
+              readonly productId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
+              };
+              readonly question: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly userId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
+              };
+              readonly userName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly userPhone: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly collection: 'product_questions';
+              readonly fields: {
+                readonly answer: { readonly field: 'answer' };
+                readonly answeredAt: { readonly field: 'answeredAt' };
+                readonly createdAt: { readonly field: 'createdAt' };
+                readonly id: { readonly field: '_id' };
+                readonly isPublished: { readonly field: 'isPublished' };
+                readonly productId: { readonly field: 'productId' };
+                readonly question: { readonly field: 'question' };
+                readonly updatedAt: { readonly field: 'updatedAt' };
+                readonly userId: { readonly field: 'userId' };
+                readonly userName: { readonly field: 'userName' };
+                readonly userPhone: { readonly field: 'userPhone' };
               };
             };
           };
@@ -3462,6 +3843,23 @@ type ContractBase = Omit<
         {
           readonly onCreate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
           readonly ref: {
+            readonly entry: 'coupons';
+            readonly field: 'createdAt';
+            readonly namespace: '__unbound__';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly onUpdate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'coupons';
+            readonly field: 'updatedAt';
+            readonly namespace: '__unbound__';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly ref: {
             readonly entry: 'expenses';
             readonly field: 'createdAt';
             readonly namespace: '__unbound__';
@@ -3523,6 +3921,23 @@ type ContractBase = Omit<
           readonly onUpdate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'orders';
+            readonly field: 'updatedAt';
+            readonly namespace: '__unbound__';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'product_questions';
+            readonly field: 'createdAt';
+            readonly namespace: '__unbound__';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly onUpdate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'product_questions';
             readonly field: 'updatedAt';
             readonly namespace: '__unbound__';
           };
