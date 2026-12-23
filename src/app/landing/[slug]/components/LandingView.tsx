@@ -64,11 +64,13 @@ export default function LandingView({ product, initialComments }: LandingViewPro
   );
   if (images.length === 0) images.push(`/${PRODUCT_IMG}`);
 
-  const phone = appSetting?.contactPhone || '01602094399';
+  const phone = appSetting?.contactPhone || '';
   const localPhone = phone.replace(/[^0-9]/g, '').replace(/^88/, '');
-  const waUrl = `https://wa.me/88${localPhone}?text=${encodeURIComponent(
-    `হ্যালো! আমি "${product.name}" সম্পর্কে জানতে এবং অর্ডার করতে চাই।`
-  )}`;
+  const waUrl = localPhone
+    ? `https://wa.me/88${localPhone}?text=${encodeURIComponent(
+        `হ্যালো! আমি "${product.name}" সম্পর্কে জানতে এবং অর্ডার করতে চাই।`
+      )}`
+    : '';
 
   return (
     <div className="min-h-screen bg-white text-slate-950 antialiased selection:bg-brand selection:text-white">

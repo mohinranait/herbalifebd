@@ -45,8 +45,9 @@ export default function Header() {
   // The first sentence can be changed from the translations page in the admin panel
   const searchPhrases = [
     t["search-placeholder"] || "আপনার কাঙ্খিত পণ্য সার্চ করুন...",
-    "প্রোটিন শেক খুঁজছেন? এখানে লিখুন...",
-    "হারবাল চা, ভিটামিন, স্কিন কেয়ার...",
+    "কিচেন টুলস, কেটলি বা আয়রন খুঁজছেন?",
+    "হেয়ার ট্রিমার, হেডফোন, ইয়ারবাডস...",
+    "রুম হিটার, মিনি ফ্যান ও ঘরোয়া গ্যাজেটস...",
   ];
 
   const handleSearch = (e: React.FormEvent) => {

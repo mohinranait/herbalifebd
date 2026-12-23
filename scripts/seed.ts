@@ -31,7 +31,7 @@ const report = (label: string, created: number, total: number) =>
 /* -------------------------------------------------------------------------- */
 
 const settingsData = {
-  siteName: "Herbalife BD",
+  siteName: "Bini Bazar BD",
   siteDescription: "Premier Herbalife Nutrition, Weight Management & Wellness Products in Bangladesh",
   logo: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125231/celi-app/herbalife_logo_light_1796125230900.png",
   footerLogo: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125233/celi-app/herbalife_logo_dark_1796125232740.png",

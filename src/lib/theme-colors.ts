@@ -10,6 +10,9 @@ export interface ThemePalette {
 }
 
 export const PRESET_THEMES: ThemePalette[] = [
+  { id: "bini-navy", name: "Bini Brand Navy", color: "#153e78", preview: "bg-[#153e78]" },
+  { id: "bini-orange", name: "Bini Swoosh Orange", color: "#ff7403", preview: "bg-[#ff7403]" },
+  { id: "bini-green", name: "Bini Forest Green", color: "#15803d", preview: "bg-[#15803d]" },
   { id: "orange", name: "Herbal Orange", color: "#ff7a00", preview: "bg-[#ff7a00]" },
   { id: "emerald", name: "Emerald Green", color: "#10b981", preview: "bg-[#10b981]" },
   { id: "ocean", name: "Ocean Blue", color: "#2563eb", preview: "bg-[#2563eb]" },

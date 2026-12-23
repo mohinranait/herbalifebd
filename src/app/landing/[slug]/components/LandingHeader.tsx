@@ -34,14 +34,16 @@ export default function LandingHeader({ appSetting, phone, onScrollToOrder }: La
         </Link>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-5">
-          <a
-            href={`tel:${phone}`}
-            aria-label={`কল করুন ${phone}`}
-            className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg text-base font-semibold hover:text-brand"
-          >
-            <Phone className="h-5 w-5" />
-            <span className="hidden sm:inline">{phone}</span>
-          </a>
+          {phone && (
+            <a
+              href={`tel:${phone}`}
+              aria-label={`কল করুন ${phone}`}
+              className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg text-base font-semibold hover:text-brand"
+            >
+              <Phone className="h-5 w-5" />
+              <span className="hidden sm:inline">{phone}</span>
+            </a>
+          )}
           <button
             type="button"
             onClick={onScrollToOrder}

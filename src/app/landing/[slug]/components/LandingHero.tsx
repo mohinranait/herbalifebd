@@ -147,23 +147,29 @@ export default function LandingHero({
             )}
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-1 text-base">
-            <span className="text-slate-600">কিছু জানতে চান?</span>
-            <a
-              href={`tel:${phone}`}
-              className="inline-flex min-h-11 items-center gap-2 font-semibold underline-offset-4 hover:underline"
-            >
-              <Phone className="h-4 w-4" /> কল করুন
-            </a>
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-700 underline-offset-4 hover:underline"
-            >
-              <MessageCircle className="h-4 w-4" /> WhatsApp
-            </a>
-          </div>
+          {(phone || waUrl) && (
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-1 text-base">
+              <span className="text-slate-600">কিছু জানতে চান?</span>
+              {phone && (
+                <a
+                  href={`tel:${phone}`}
+                  className="inline-flex min-h-11 items-center gap-2 font-semibold underline-offset-4 hover:underline"
+                >
+                  <Phone className="h-4 w-4" /> কল করুন
+                </a>
+              )}
+              {waUrl && (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-700 underline-offset-4 hover:underline"
+                >
+                  <MessageCircle className="h-4 w-4" /> WhatsApp
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

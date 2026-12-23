@@ -7,6 +7,8 @@ import { ICartItem } from '@/redux/service/orders/type';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
 import { trackAddToCart, trackContactClick, trackViewContent } from '@/lib/tracking';
+import WhatsAppIcon from '@/components/svg/WhatsApp';
+import { formatWhatsappNumber } from '@/components/shared/WhatsAppButton';
 
 import React, { useState } from 'react';
 import ImageGallary from './image-gallary';
@@ -15,7 +17,6 @@ import {
   Heart,
   MessageSquare,
   Minus,
-  Phone,
   PlayCircle,
   Plus,
   Send,
@@ -479,6 +480,15 @@ const ProductView = ({ product }: Props) => {
           { areaName: 'ঢাকার বাহিরে', fee: 120 },
         ];
 
+  const whatsappNumber = appSetting?.contactPhone
+    ? formatWhatsappNumber(appSetting.contactPhone)
+    : '';
+  const whatsappUrl = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
+        `হ্যালো! আমি "${product.name}"${isVariant && currentVariation ? ` (${currentVariation.name})` : ''} সম্পর্কে জানতে এবং অর্ডার করতে চাই।`
+      )}`
+    : '';
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
       {/* --------------------------------------------------------------------- */}
@@ -538,7 +548,7 @@ const ProductView = ({ product }: Props) => {
           <button
             type="button"
             onClick={() => setActiveTab('questions')}
-            className="inline-flex items-center gap-1 text-[#00afc7] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-brand hover:underline cursor-pointer"
           >
             <MessageSquare className="w-3.5 h-3.5" />
             <span>{questions.length} প্রশ্ন ও উত্তর</span>
@@ -730,12 +740,12 @@ const ProductView = ({ product }: Props) => {
         {/* ----------------------------------------------------------------- */}
         <div className="pt-2 space-y-2.5">
           <div className="grid grid-cols-2 gap-3">
-            {/* Cart Button (Teal / Cyan) */}
+            {/* Cart Button (Secondary Outlined Brand) */}
             <button
               type="button"
               onClick={() => handleAddToCart('cart')}
               disabled={isOutOfStock || !areAllAttributesSelected()}
-              className="w-full h-11 sm:h-12 rounded-lg font-bold text-xs sm:text-sm md:text-base text-white bg-[#00afc7] hover:bg-[#009bb0] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-11 sm:h-12 rounded-lg font-bold text-xs sm:text-sm md:text-base text-brand bg-white border-2 border-brand hover:bg-brand-light transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
               <span>{t["add-to-cart"] || "কার্টে রাখুন"}</span>
@@ -753,30 +763,22 @@ const ProductView = ({ product }: Props) => {
             </button>
           </div>
 
-          {/* Hotline Call Box */}
-          <div className="text-center pt-1 text-xs sm:text-sm text-slate-700 flex flex-wrap items-center justify-center gap-2 font-medium">
-            <span className="font-semibold text-slate-800">{t["call-now-label"] || "কল করুন"}</span>
+          {/* WhatsApp Order / Inquiry Button (uses contactPhone from AppSetting) */}
+          {whatsappUrl && (
             <a
-              href="tel:01602094399"
-              onClick={() => trackContactClick(appSetting?.tracking, "phone", product?.name)}
-              className="inline-flex items-center gap-1 text-brand font-bold hover:underline"
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackContactClick(appSetting?.tracking, "whatsapp", product?.name)}
+              className="w-full h-11 px-4 rounded-lg text-xs sm:text-sm font-bold text-white bg-[#16a34a] hover:bg-[#15803d] transition-colors flex items-center justify-center gap-2 shadow-xs"
             >
-              <Phone className="w-3.5 h-3.5 fill-current" />
-              <span>01602094399</span>
+              <WhatsAppIcon className="w-5 h-5 text-white shrink-0" />
+              <span>WhatsApp-এ অর্ডার / মেসেজ করুন</span>
             </a>
-            <span className="text-slate-400">{t["or-text"] || "অথবা"}</span>
-            <a
-              href="tel:01315118595"
-              onClick={() => trackContactClick(appSetting?.tracking, "phone", product?.name)}
-              className="inline-flex items-center gap-1 text-brand font-bold hover:underline"
-            >
-              <Phone className="w-3.5 h-3.5 fill-current" />
-              <span>01315118595</span>
-            </a>
-          </div>
+          )}
 
           {/* Request Quote Option */}
-          <div className="pt-0.5">
+          {/* <div className="pt-0.5">
             <RequestQuote
               image={images[0] || product?.gallery?.[0]}
               title={product?.name}
@@ -784,7 +786,7 @@ const ProductView = ({ product }: Props) => {
               sku={currentVariation?.sku ?? undefined}
               price={offerPrice}
             />
-          </div>
+          </div> */}
         </div>
 
         {/* ----------------------------------------------------------------- */}
@@ -860,7 +862,7 @@ const ProductView = ({ product }: Props) => {
             onClick={() => setActiveTab('details')}
             className={`pb-2.5 transition-colors cursor-pointer ${
               activeTab === 'details'
-                ? 'border-b-2 border-[#00afc7] text-[#00afc7] font-bold'
+                ? 'border-b-2 border-brand text-brand font-bold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -873,7 +875,7 @@ const ProductView = ({ product }: Props) => {
               onClick={() => setActiveTab('reviews')}
               className={`pb-2.5 transition-colors cursor-pointer ${
                 activeTab === 'reviews'
-                  ? 'border-b-2 border-[#00afc7] text-[#00afc7] font-bold'
+                  ? 'border-b-2 border-brand text-brand font-bold'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -886,7 +888,7 @@ const ProductView = ({ product }: Props) => {
             onClick={() => setActiveTab('questions')}
             className={`pb-2.5 transition-colors cursor-pointer ${
               activeTab === 'questions'
-                ? 'border-b-2 border-[#00afc7] text-[#00afc7] font-bold'
+                ? 'border-b-2 border-brand text-brand font-bold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -1021,14 +1023,14 @@ const ProductView = ({ product }: Props) => {
                   value={qName || user?.name || ''}
                   onChange={(e) => setQName(e.target.value)}
                   placeholder="আপনার নাম *"
-                  className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-[#00afc7]"
+                  className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-brand"
                 />
                 <input
                   type="tel"
                   value={qPhone || user?.phone || ''}
                   onChange={(e) => setQPhone(e.target.value)}
                   placeholder="মোবাইল নম্বর (ঐচ্ছিক)"
-                  className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-[#00afc7]"
+                  className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-brand"
                 />
               </div>
               <textarea
@@ -1036,13 +1038,13 @@ const ProductView = ({ product }: Props) => {
                 onChange={(e) => setQText(e.target.value)}
                 placeholder="এই পণ্যটি সম্পর্কে আপনার প্রশ্ন লিখুন..."
                 rows={2}
-                className="w-full p-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-[#00afc7]"
+                className="w-full p-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-brand"
               />
               <div className="flex justify-end">
                 <button
                   type="submit"
                   disabled={askingQuestion}
-                  className="px-4 h-9 rounded-lg bg-[#00afc7] hover:bg-[#009bb0] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="px-4 h-9 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{askingQuestion ? 'পাঠানো হচ্ছে...' : 'প্রশ্ন পাঠান'}</span>
@@ -1064,7 +1066,7 @@ const ProductView = ({ product }: Props) => {
                     </div>
                     {item.answer ? (
                       <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs sm:text-sm text-slate-700">
-                        <span className="font-bold text-[#00afc7] mr-1.5">উত্তর:</span>
+                        <span className="font-bold text-brand mr-1.5">উত্তর:</span>
                         {item.answer}
                       </div>
                     ) : (

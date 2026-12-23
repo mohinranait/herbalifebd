@@ -40,22 +40,26 @@ export default function LandingStickyMobileBar({
             <span className="block text-xs font-medium text-slate-600">থেকে শুরু</span>
           )}
         </p>
-        <a
-          href={waUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="WhatsApp এ কথা বলুন"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-emerald-700"
-        >
-          <MessageCircle className="h-5 w-5" />
-        </a>
-        <a
-          href={`tel:${phone}`}
-          aria-label="কল করুন"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300"
-        >
-          <Phone className="h-5 w-5" />
-        </a>
+        {waUrl && (
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="WhatsApp এ কথা বলুন"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-emerald-700"
+          >
+            <MessageCircle className="h-5 w-5" />
+          </a>
+        )}
+        {phone && (
+          <a
+            href={`tel:${phone}`}
+            aria-label="কল করুন"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300"
+          >
+            <Phone className="h-5 w-5" />
+          </a>
+        )}
         <button
           type="button"
           onClick={onScrollToOrder}

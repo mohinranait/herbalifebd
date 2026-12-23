@@ -14,6 +14,8 @@ const FloatingCartButton = ({ className }: Props) => {
   const dispatch = useAppDispatch();
   const { subtotal, totalItems } = useAppSelector((state) => state.cart);
 
+  if (totalItems <= 0) return null;
+
   const handleClick = () => {
     dispatch(toggleCartDroware());
   };
@@ -26,31 +28,28 @@ const FloatingCartButton = ({ className }: Props) => {
       className={cn(
         `fixed right-0 top-1/2 -translate-y-1/2 z-40
         cursor-pointer overflow-hidden
-        rounded-l-2xl border border-slate-200 border-r-0
+        rounded-l-md border border-slate-200 border-r-0
         bg-white
-        hover:scale-105 active:scale-95
-        transition-all duration-300
+        transition-colors duration-200
         group select-none outline-hidden`,
         className
       )}
       title="কার্ট ওপেন করুন"
     >
-      <div className="flex flex-col min-w-20 md:min-w-22">
+      <div className="flex flex-col min-w-16 md:min-w-[68px]">
         {/* Top: Icon & Item Count */}
-        <div className="bg-white px-3 py-2.5 flex flex-col items-center justify-center border-b border-slate-100 transition-colors group-hover:bg-brand-light">
-          <div className="relative mb-1 transition-transform duration-300 group-hover:scale-110">
-            <ShoppingBag className="w-5 h-5 md:w-6 md:h-6 text-brand" />
-            {totalItems > 0 && (
-              <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-rose-500" />
-            )}
+        <div className="bg-white px-2 py-1.5 flex flex-col items-center justify-center border-b border-slate-100 transition-colors group-hover:bg-brand-light">
+          <div className="relative mb-0.5">
+            <ShoppingBag className="w-4 h-4 md:w-[18px] md:h-[18px] text-brand" />
+            <span className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-rose-500" />
           </div>
-          <span className="text-[11px] md:text-xs font-bold text-slate-800 leading-none">
+          <span className="text-[10px] md:text-[11px] font-bold text-slate-800 leading-none">
             {totalItems} টি পণ্য
           </span>
         </div>
 
         {/* Bottom: Price in Brand Color */}
-        <div className="bg-brand text-brand-foreground py-2 px-3 text-center font-bold text-xs md:text-sm transition-colors group-hover:bg-brand-hover">
+        <div className="bg-brand text-brand-foreground py-1 px-2 text-center font-bold text-[11px] md:text-xs transition-colors group-hover:bg-brand-hover">
           <span>{CURRENCY} {subtotal}</span>
         </div>
       </div>
