@@ -1,35 +1,38 @@
-"use client";
+'use client';
 
+import { useState } from 'react';
+import YouTubePlayer from '@/components/shared/YouTubePlayer';
+import { parseYouTubeUrl } from '@/lib/youtube';
+import VideoPlayer from './VideoPlayer';
 
-import VideoPlayer from "./VideoPlayer";
+type Props = {
+  url: string;
+  title: string;
+  /** Pass both to control playback from outside (one video at a time on a page) */
+  playing?: boolean;
+  onPlay?: () => void;
+};
 
-const VideoSection = ({ url}:{url:string}) => {
+const VideoSection = ({ url, title, playing, onPlay }: Props) => {
+  const [started, setStarted] = useState(false);
+  const video = parseYouTubeUrl(url);
 
-  // const getYoutubeThumbnail = (url: string) => {
-  //   try {
-  //     const urlObj = new URL(url);
-  //     const urlId = urlObj.searchParams.get("v");
-
-  //     if (!urlId) return null;
-
-  //     return `https://img.youtube.com/vi/${urlId}/maxresdefault.jpg`;
-  //   } catch {
-  //     return null;
-  //   }
-  // };
-
-  
-
-  // const thumbnailUrl =
-  //   getYoutubeThumbnail(url);
-
-  // if (!thumbnailUrl) return null;
+  // Not a YouTube link: leave it to the generic player
+  if (!video) {
+    return (
+      <div className="relative aspect-video overflow-hidden rounded-xl bg-black">
+        <VideoPlayer src={url} controls className="h-full w-full" />
+      </div>
+    );
+  }
 
   return (
-    <div className="relative h-75 overflow-hidden rounded-md md:h-130">
-      <VideoPlayer src={url} loop={false} muted={true} playing={false} controls={false} className="h-75 md:h-130 rounded-md" />
-  
-    </div>
+    <YouTubePlayer
+      video={video}
+      title={title}
+      playing={playing ?? started}
+      onPlay={onPlay ?? (() => setStarted(true))}
+    />
   );
 };
 

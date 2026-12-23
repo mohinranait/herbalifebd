@@ -72,6 +72,10 @@
       "model": "RequestQuote",
       "namespace": "__unbound__"
     },
+    "resellers": {
+      "model": "Reseller",
+      "namespace": "__unbound__"
+    },
     "site_contents": {
       "model": "SiteContent",
       "namespace": "__unbound__"
@@ -2317,6 +2321,20 @@
                   "kind": "scalar"
                 }
               },
+              "resellerCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "resellerId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
               "selectedAttributes": {
                 "nullable": true,
                 "type": {
@@ -2469,6 +2487,22 @@
                   "namespace": "__unbound__"
                 }
               },
+              "reseller": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "resellerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Reseller",
+                  "namespace": "__unbound__"
+                }
+              },
               "variations": {
                 "cardinality": "1:N",
                 "on": {
@@ -2547,6 +2581,12 @@
                 },
                 "ratingsAverage": {
                   "field": "ratingsAverage"
+                },
+                "resellerCode": {
+                  "field": "resellerCode"
+                },
+                "resellerId": {
+                  "field": "resellerId"
                 },
                 "selectedAttributes": {
                   "field": "selectedAttributes"
@@ -3092,6 +3132,86 @@
                 },
                 "zipCode": {
                   "field": "zipCode"
+                }
+              }
+            }
+          },
+          "Reseller": {
+            "fields": {
+              "address": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "note": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "phone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "collection": "resellers",
+              "fields": {
+                "address": {
+                  "field": "address"
+                },
+                "createdAt": {
+                  "field": "createdAt"
+                },
+                "id": {
+                  "field": "_id"
+                },
+                "name": {
+                  "field": "name"
+                },
+                "note": {
+                  "field": "note"
+                },
+                "phone": {
+                  "field": "phone"
+                },
+                "updatedAt": {
+                  "field": "updatedAt"
                 }
               }
             }
@@ -5566,6 +5686,16 @@
                   ],
                   "kind": "mongo-index",
                   "name": "isDelete_1_stock_1"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "resellerId"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "resellerId_1"
                 }
               ],
               "kind": "mongo-collection",
@@ -5683,6 +5813,18 @@
                       "bsonType": [
                         "null",
                         "double"
+                      ]
+                    },
+                    "resellerCode": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "resellerId": {
+                      "bsonType": [
+                        "null",
+                        "objectId"
                       ]
                     },
                     "selectedAttributes": {
@@ -5894,6 +6036,68 @@
                   "required": [
                     "_id",
                     "createdAt",
+                    "updatedAt"
+                  ]
+                },
+                "kind": "mongo-validator",
+                "validationAction": "error",
+                "validationLevel": "strict"
+              }
+            },
+            "resellers": {
+              "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "name"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "name_1"
+                }
+              ],
+              "kind": "mongo-collection",
+              "validator": {
+                "jsonSchema": {
+                  "additionalProperties": false,
+                  "bsonType": "object",
+                  "properties": {
+                    "_id": {
+                      "bsonType": "objectId"
+                    },
+                    "address": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "createdAt": {
+                      "bsonType": "date"
+                    },
+                    "name": {
+                      "bsonType": "string"
+                    },
+                    "note": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "phone": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "updatedAt": {
+                      "bsonType": "date"
+                    }
+                  },
+                  "required": [
+                    "_id",
+                    "createdAt",
+                    "name",
                     "updatedAt"
                   ]
                 },
@@ -6210,10 +6414,10 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "b75b0d53ef5e4f20bcd01f9a4e6d7222eb416b429db50a8f61839162eb7cf2fd"
+    "storageHash": "a1058e42885515add2feb67bc84f29170645d79eaedd7b94b1f3bcdfd98433ed"
   },
   "execution": {
-    "executionHash": "f9b8fa12633fdf5f9373d82a69fa11cda8f2907de7e2b4de7bf54ca6e715580a",
+    "executionHash": "2e10bc997e21ad2439af1495855a65e55d1f7da3314ae1bf399de967809643da",
     "mutations": {
       "defaults": [
         {
@@ -6628,6 +6832,32 @@
           },
           "ref": {
             "entry": "request_quotes",
+            "field": "updatedAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "resellers",
+            "field": "createdAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "resellers",
             "field": "updatedAt",
             "namespace": "__unbound__"
           }

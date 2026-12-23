@@ -30,6 +30,9 @@ model Product {
   discountParcent    Double?
   effectivePrice     Double?
   costPrice          Double?
+  resellerId         ObjectId?
+  reseller           Reseller?          @relation(fields: [resellerId], references: [id])
+  resellerCode       String?
   productType        String?
   selectedAttributes Json?
   categoryId         ObjectId?
@@ -70,6 +73,7 @@ model Product {
   @@index([status, isDelete, discountParcent])
   @@index([isDelete, totalSold])
   @@index([isDelete, stock])
+  @@index([resellerId])
   @@map("products")
 }
 

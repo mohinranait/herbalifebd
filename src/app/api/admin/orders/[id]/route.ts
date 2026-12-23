@@ -2,6 +2,8 @@ import { db } from "@/prisma/db";
 import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
 import { OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { formatOrderForUI } from "@/lib/order-utils";
+import { toCustomerOrder } from "@/lib/private-fields";
+import { withResellers } from "@/lib/order-resellers";
 import { CLOSED_STATUSES, deductOrderStock, restoreOrderStock, validateOrderStockAvailability } from "@/lib/order-stock";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -32,7 +34,10 @@ export async function GET(
       return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
     }
 
-    return NextResponse.json({ data: formatOrderForUI(order) });
+    const formatted = formatOrderForUI(order);
+    return NextResponse.json({
+      data: isAdminUser(requester) ? await withResellers(formatted) : toCustomerOrder(formatted),
+    });
   } catch (error: unknown) {
     console.error("Get order Error:", error);
     return NextResponse.json(

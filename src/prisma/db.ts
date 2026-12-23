@@ -55,6 +55,7 @@ const modelToCollectionMap: Record<string, string> = {
   SiteTranslation: "site_translations",
   Coupon: "coupons",
   ProductQuestion: "product_questions",
+  Reseller: "resellers",
 };
 
 const rawUrl = process.env["DATABASE_URL"];

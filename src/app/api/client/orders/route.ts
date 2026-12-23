@@ -1,6 +1,7 @@
 import { AuthUser, getAuthUser } from "@/lib/authUser";
 import { db } from "@/prisma/db";
 import { formatOrderForUI } from "@/lib/order-utils";
+import { toCustomerOrder } from "@/lib/private-fields";
 import { IOrder } from "@/redux/service/orders/type";
 import { IMetaPagination } from "@/types/common.type";
 import { NextResponse } from "next/server";
@@ -65,7 +66,7 @@ export async function GET(req: Request) {
     ])) as [number, unknown[]];
 
     const formattedOrders = orders.map((order) =>
-      formatOrderForUI(order as Record<string, unknown>)
+      toCustomerOrder(formatOrderForUI(order as Record<string, unknown>))
     );
 
     const response: IClientOrderListResponse = {

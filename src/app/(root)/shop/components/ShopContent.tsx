@@ -1,13 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { Fragment, useState, useMemo, useEffect, useRef } from "react";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import { trackSearch, trackViewCategory } from "@/lib/tracking";
-import { SlidersHorizontal, X, Filter, ChevronLeft, ChevronRight, Store } from "lucide-react";
+import { ArrowUpDown, SlidersHorizontal, X, Filter, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 import ProductCard from "@/components/products/ProductCard";
 import { useGetBrandsByCategoryQuery, useGetProductsForFiltersQuery } from "@/redux/client/products";
@@ -68,10 +69,24 @@ export function ShopContent() {
   const products = productData?.data || [];
   const meta = productData?.meta;
 
-  const toggleBrand = (id: string) =>
+  // Every filter change starts again at page 1: the old page may not exist any more
+  const toggleBrand = (id: string) => {
     setSelectedBrands((prev) =>
       prev.includes(id) ? prev.filter((b) => b !== id) : [...prev, id]
     );
+    setPage(1);
+  };
+
+  const handlePriceChange = (min: number, max: number) => {
+    setMinPrice(min);
+    setMaxPrice(max);
+    setPage(1);
+  };
+
+  const handleRatingChange = (rating: number) => {
+    setActiveRating(rating);
+    setPage(1);
+  };
 
   const handleCatChange = (id: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -97,7 +112,21 @@ export function ShopContent() {
     setPage(1);
   };
 
-  const activeCatName = categories.find((c) => c.id === activeCat)?.name;
+  const activeCategory = categories.find((c) => c.id === activeCat);
+  const activeCatName = activeCategory?.name;
+
+  // হোম › শপ › parent › category
+  const crumbs: { label: string; href: string }[] = [];
+  for (let cat = activeCategory; cat && crumbs.length < 5; ) {
+    crumbs.unshift({ label: cat.name, href: `/shop?category=${cat.id}` });
+    const parentId: string | undefined = cat.parentId;
+    cat = parentId ? categories.find((c) => c.id === parentId) : undefined;
+  }
+  crumbs.unshift({ label: "শপ", href: "/shop" });
+
+  const total = meta?.total ?? products.length;
+  const firstShown = products.length > 0 ? (page - 1) * (meta?.limit || 20) + 1 : 0;
+  const lastShown = products.length > 0 ? firstShown + products.length - 1 : 0;
   const lastTrackedListRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -127,12 +156,17 @@ export function ShopContent() {
       return b ? { label: b.name, clear: () => toggleBrand(id) } : null;
     }).filter(Boolean),
     (minPrice > 0 || maxPrice > 0) && {
-      label: `৳${minPrice}–৳${maxPrice}`,
-      clear: () => { setMinPrice(0); setMaxPrice(0); },
+      label:
+        minPrice > 0 && maxPrice > 0
+          ? `৳${minPrice} – ৳${maxPrice}`
+          : minPrice > 0
+            ? `৳${minPrice} থেকে শুরু`
+            : `৳${maxPrice} পর্যন্ত`,
+      clear: () => handlePriceChange(0, 0),
     },
     activeRating > 0 && {
-      label: `${activeRating}★+`,
-      clear: () => setActiveRating(0),
+      label: activeRating === 5 ? "৫★" : `${activeRating.toLocaleString("bn-BD")}★ ও বেশি`,
+      clear: () => handleRatingChange(0),
     },
   ].filter(Boolean) as { label: string; clear: () => void }[];
 
@@ -144,82 +178,118 @@ export function ShopContent() {
     selectedBrands,
     toggleBrand,
     minPrice,
-    setMinPrice,
     maxPrice,
-    setMaxPrice,
+    onPriceChange: handlePriceChange,
     activeRating,
-    setActiveRating,
+    onRatingChange: handleRatingChange,
     onClearAll: clearAll,
   };
 
   return (
-    <section className="min-h-screen bg-[#f8fafc] py-6 sm:py-8">
+    <section className="min-h-screen bg-[#f8fafc] pt-5 pb-8">
       <div className="container mx-auto px-3 sm:px-4 max-w-[1276px]">
-        {/* Page Top Header Banner */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
-              <Store className="w-3.5 h-3.5 text-brand" />
-              <span>হোম / শপ{activeCatName ? ` / ${activeCatName}` : ""}</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">
-              {activeCatName || (search ? `সার্চ ফলাফল: "${search}"` : "সকল প্রডাক্ট")}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              মোট {meta?.total ?? products.length} টি পণ্য পাওয়া গেছে
-            </p>
-          </div>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-slate-500">
+          <Link href="/" className="shrink-0 hover:text-brand transition-colors">হোম</Link>
+          {crumbs.map((crumb, i) => (
+            <Fragment key={crumb.href}>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+              {i === crumbs.length - 1 ? (
+                <span aria-current="page" className="truncate font-semibold text-slate-900">{crumb.label}</span>
+              ) : (
+                <Link href={crumb.href} className="shrink-0 hover:text-brand transition-colors">{crumb.label}</Link>
+              )}
+            </Fragment>
+          ))}
+        </nav>
 
-          {/* Sort & Mobile Filter Actions */}
-          <div className="flex items-center gap-2.5 self-end sm:self-auto">
-            {/* Mobile filter sheet */}
-            <Sheet>
-              <SheetTrigger asChild>
-                <button
-                  type="button"
-                  className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-xs transition-colors hover:border-brand cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-brand" />
-                  <span>ফিল্টার</span>
-                  {activeTags.length > 0 && (
-                    <span className="w-4 h-4 rounded-full bg-brand text-brand-foreground text-[10px] flex items-center justify-center">
-                      {activeTags.length}
-                    </span>
-                  )}
-                </button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-80 px-5 pt-10 overflow-y-auto bg-white border-r border-slate-200">
-                <FilterSidebar {...filterProps} />
-              </SheetContent>
-            </Sheet>
-
-            {/* Sort Select */}
-            <select
-              value={sort}
-              onChange={(e) => {
-                setSort(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs sm:text-sm px-3.5 py-2 border border-slate-200 rounded-xl bg-white text-slate-700 font-medium focus:outline-hidden focus:border-brand cursor-pointer"
-            >
-              {SORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="mt-3 mb-5 border-b border-slate-200 pb-5">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            {activeCategory?.name || (search ? `সার্চ ফলাফল: "${search}"` : "সকল প্রডাক্ট")}
+          </h1>
         </div>
 
         {/* Main Content Layout */}
         <div className="flex gap-6 items-start">
           {/* Desktop Left Filter Sidebar */}
-          <aside className="hidden lg:block w-64 shrink-0 bg-white border border-slate-200 rounded-2xl p-5 sticky top-20">
+          <aside className="hidden lg:block w-64 shrink-0 bg-white border border-slate-200 rounded-2xl px-5 pt-5 pb-1 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto [scrollbar-width:thin]">
             <FilterSidebar {...filterProps} />
           </aside>
 
           {/* Right Product Grid Area */}
           <div className="flex-1 min-w-0">
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-sm text-slate-500">
+                {total > 0 ? (
+                  <>
+                    Showing{" "}
+                    <span className="font-semibold text-slate-900">
+                      {firstShown}–{lastShown}
+                    </span>{" "}
+                    of <span className="font-semibold text-slate-900">{total}</span> products
+                  </>
+                ) : (
+                  !isLoading && "No products found"
+                )}
+              </p>
+
+              <div className="flex shrink-0 items-center gap-2.5">
+                {/* Mobile filter sheet */}
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <button
+                      type="button"
+                      className="lg:hidden inline-flex h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 px-3.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium text-sm transition-colors hover:border-brand cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-brand" />
+                      <span>ফিল্টার</span>
+                      {activeTags.length > 0 && (
+                        <span className="w-4 h-4 rounded-full bg-brand text-brand-foreground text-[10px] flex items-center justify-center">
+                          {activeTags.length}
+                        </span>
+                      )}
+                    </button>
+                  </SheetTrigger>
+                  <SheetContent side="left" className="w-80 gap-0 p-0 bg-white border-r border-slate-200">
+                    <SheetTitle className="sr-only">ফিল্টার</SheetTitle>
+                    <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-12 pb-2">
+                      <FilterSidebar {...filterProps} />
+                    </div>
+                    <div className="border-t border-slate-200 p-4">
+                      <SheetClose asChild>
+                        <button
+                          type="button"
+                          className="h-11 w-full rounded-lg bg-brand hover:bg-brand-hover text-brand-foreground text-sm font-semibold transition-colors cursor-pointer"
+                        >
+                          {total} টি পণ্য দেখুন
+                        </button>
+                      </SheetClose>
+                    </div>
+                  </SheetContent>
+                </Sheet>
+
+                {/* Sort Select */}
+                <div className="relative flex-1 sm:flex-none">
+                  <select
+                    value={sort}
+                    aria-label="সাজানোর ধরন"
+                    onChange={(e) => {
+                      setSort(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-10 w-full appearance-none truncate rounded-lg border border-slate-200 bg-white pl-9 pr-9 text-sm font-medium text-slate-700 transition-colors hover:border-brand focus:outline-hidden focus:border-brand cursor-pointer"
+                  >
+                    {SORT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-400" />
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-400" />
+                </div>
+              </div>
+            </div>
+
             {/* Active filter pills */}
             {activeTags.length > 0 && (
               <div className="flex items-center gap-2 flex-wrap mb-4 bg-white border border-slate-200 rounded-xl p-3">

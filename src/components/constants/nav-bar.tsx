@@ -24,6 +24,7 @@ import {
   FileText,
   SlidersHorizontal,
   Languages,
+  Handshake,
 } from "lucide-react";
 
 export interface SidebarNavItem {
@@ -153,6 +154,11 @@ export const sidebarData: SidebarData = {
               title: "Attributes",
               url: "/admin/attributes",
               icon: Layers,
+            },
+            {
+              title: "Resellers",
+              url: "/admin/resellers",
+              icon: Handshake,
             },
             {
               title: "Request Quotes",

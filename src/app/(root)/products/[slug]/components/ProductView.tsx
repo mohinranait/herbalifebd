@@ -9,7 +9,6 @@ import { useGetAppSettingQuery } from '@/redux/service/setting';
 import { trackAddToCart, trackContactClick, trackViewContent } from '@/lib/tracking';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import ImageGallary from './image-gallary';
 import {
   Building2,
@@ -17,12 +16,11 @@ import {
   MessageSquare,
   Minus,
   Phone,
+  PlayCircle,
   Plus,
   Send,
-  Share2,
   ShieldCheck,
   ShoppingCart,
-  Sparkles,
   Star,
   Truck,
   Zap,
@@ -57,6 +55,10 @@ const ProductView = ({ product }: Props) => {
   const isWishlisted = Boolean(product?.id && wishlistItems.some((w) => w.id === product.id));
 
   const [quantity, setQuantity] = useState(1);
+  // The video can be played in the gallery and in the details tab, never in both at once
+  const [playingVideo, setPlayingVideo] = useState<'gallery' | 'details' | null>(null);
+  const showGalleryImages = () =>
+    setPlayingVideo((current) => (current === 'gallery' ? null : current));
   const [activeTab, setActiveTab] = useState<'details' | 'reviews' | 'questions'>('details');
   const [qName, setQName] = useState(user?.name || '');
   const [qPhone, setQPhone] = useState(user?.phone || '');
@@ -272,6 +274,7 @@ const ProductView = ({ product }: Props) => {
 
   // Handle clicking on an attribute option
   const handleSelectAttribute = (groupName: string, value: string) => {
+    showGalleryImages();
     const updated = {
       ...resolvedSelectedAttributes,
       [groupName]: value,
@@ -444,18 +447,6 @@ const ProductView = ({ product }: Props) => {
     }
   };
 
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: product.name,
-        url: window.location.href,
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success('লিংক কপি করা হয়েছে!');
-    }
-  };
-
   const avgRating =
     reviews.length > 0
       ? reviews.reduce((acc, review) => acc + review.rating, 0) / reviews.length
@@ -494,40 +485,32 @@ const ProductView = ({ product }: Props) => {
       {/* LEFT COLUMN: STICKY PRODUCT IMAGE GALLERY                             */}
       {/* --------------------------------------------------------------------- */}
       <div className="lg:col-span-5 lg:sticky lg:top-24 self-start">
-        <ImageGallary product={product} images={images} stock={stock} />
+        <ImageGallary
+          product={product}
+          images={images}
+          stock={stock}
+          videoOpen={playingVideo === 'gallery'}
+          onOpenVideo={() => setPlayingVideo('gallery')}
+          onCloseVideo={showGalleryImages}
+        />
       </div>
 
       {/* --------------------------------------------------------------------- */}
       {/* RIGHT COLUMN: SCROLLABLE INFO, ACTIONS, DYNAMIC ZONES & TABS          */}
       {/* --------------------------------------------------------------------- */}
       <div className="lg:col-span-7 space-y-4">
-        {/* Brand Tag, Landing Mode Link & SKU */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="font-semibold text-[#d97706]">
-              {product.brand?.name || 'No Brand'}
-            </span>
-            <Link
-              href={`/landing/${product.slug}`}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors"
-            >
-              <Sparkles className="w-3 h-3 text-amber-600" />
-              <span>ল্যান্ডিং পেজ মোড</span>
-            </Link>
-          </div>
-          {currentVariation?.sku && (
-            <span className="text-xs text-slate-400 font-mono bg-slate-50 px-2 py-0.5 rounded border border-slate-100">
-              SKU: {currentVariation.sku}
-            </span>
-          )}
-        </div>
+        {currentVariation?.sku && (
+          <span className="inline-block text-xs text-slate-400 font-mono bg-slate-50 px-2 py-0.5 rounded border border-slate-100">
+            SKU: {currentVariation.sku}
+          </span>
+        )}
 
         {/* Product Title */}
         <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 leading-snug tracking-tight">
           {product.name}
         </h1>
 
-        {/* Ratings, Questions & Share Bar */}
+        {/* Ratings, Questions & Wishlist Bar */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm text-slate-500 py-1">
           <div className="flex items-center text-amber-400 gap-0.5">
             {[...Array(5)].map((_, i) => (
@@ -559,17 +542,6 @@ const ProductView = ({ product }: Props) => {
           >
             <MessageSquare className="w-3.5 h-3.5" />
             <span>{questions.length} প্রশ্ন ও উত্তর</span>
-          </button>
-
-          <span className="text-slate-300">|</span>
-
-          <button
-            type="button"
-            onClick={handleShare}
-            className="inline-flex items-center gap-1 text-slate-600 hover:text-brand cursor-pointer transition-colors"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>শেয়ার করুন</span>
           </button>
 
           {appSetting?.features?.wishlist !== false && (
@@ -689,7 +661,10 @@ const ProductView = ({ product }: Props) => {
                   <button
                     key={v.id || v.name}
                     type="button"
-                    onClick={() => setSelectedVariation(v)}
+                    onClick={() => {
+                      showGalleryImages();
+                      setSelectedVariation(v);
+                    }}
                     className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all border cursor-pointer flex items-center gap-2 ${
                       isSelected
                         ? 'border-brand text-brand bg-brand-light ring-2 ring-brand/30 font-bold'
@@ -924,6 +899,21 @@ const ProductView = ({ product }: Props) => {
         {/* ----------------------------------------------------------------- */}
         {activeTab === 'details' ? (
           <div className="pt-2 text-slate-700 leading-relaxed text-sm sm:text-base space-y-3">
+            {product?.videoUrl && (
+              <section className="pb-3 space-y-2.5">
+                <h2 className="flex items-center gap-2 text-base sm:text-lg font-bold text-slate-900">
+                  <PlayCircle className="w-5 h-5 text-red-600" />
+                  <span>ভিডিওতে বিস্তারিত দেখুন</span>
+                </h2>
+                <VideoSection
+                  url={product.videoUrl}
+                  title={product.name}
+                  playing={playingVideo === 'details'}
+                  onPlay={() => setPlayingVideo('details')}
+                />
+              </section>
+            )}
+
             {product?.description ? (
               <ViewHTML htmlText={product.description} />
             ) : product?.shortDescription ? (
@@ -932,12 +922,6 @@ const ProductView = ({ product }: Props) => {
               <p className="text-slate-500 text-sm">কোন বিস্তারিত তথ্য পাওয়া যায়নি।</p>
             )}
 
-            {product?.videoUrl && (
-              <div className="pt-4">
-                <h4 className="font-bold text-slate-900 mb-2">ভিডিও রিভিউ:</h4>
-                <VideoSection url={product.videoUrl} />
-              </div>
-            )}
           </div>
         ) : (
           <div className="pt-3 space-y-5">

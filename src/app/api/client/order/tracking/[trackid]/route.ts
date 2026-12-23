@@ -1,5 +1,6 @@
 import { db } from "@/prisma/db";
 import { formatOrderForUI } from "@/lib/order-utils";
+import { toCustomerOrder } from "@/lib/private-fields";
 import { NextResponse } from "next/server";
 
 type PrismaIncludeQuery = {
@@ -25,7 +26,7 @@ export async function GET(
       return NextResponse.json({ error: "Not Found" }, { status: 404 });
     }
 
-    return NextResponse.json({ data: formatOrderForUI(order) });
+    return NextResponse.json({ data: toCustomerOrder(formatOrderForUI(order)) });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(

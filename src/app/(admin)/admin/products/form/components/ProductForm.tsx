@@ -39,7 +39,6 @@ import {
   Globe,
   Tag,
   Truck,
-  Video,
   Star,
   Check,
 } from "lucide-react";
@@ -58,6 +57,8 @@ import { IProduct } from "@/redux/service/products/type";
 import SectionCard from "./SectionCard";
 import { FormField } from "./FormField";
 import SingleProduct from "./single-product";
+import ResellerSection from "./ResellerSection";
+import YouTubeField from "./YouTubeField";
 import VariantTable from "./variant-table";
 import { ProductFormSkeleton } from "./skeletion";
 import NestedCategorySelector from "./NextedCategorySelector";
@@ -112,6 +113,8 @@ function productToFormValues(product: IProduct): TProductFormType {
 
     category: product.categoryId ?? "",
     brand: product.brandId ?? "",
+    resellerId: product.resellerId ?? "",
+    resellerCode: product.resellerCode ?? "",
 
     stock: orUndefined(product.stock),
     trackStock: orUndefined(product.trackStock),
@@ -186,6 +189,8 @@ export default function ProductForm() {
       isFeatured: false,
       category: "",
       brand: "",
+      resellerId: "",
+      resellerCode: "",
       productType: "single",
       variations: [],
       gallery: [],
@@ -266,6 +271,9 @@ export default function ProductForm() {
         isFeatured: false,
         category: "",
         brand: "",
+        resellerId: "",
+        resellerCode: "",
+        costPrice: undefined,
         productType: "single",
         variations: [],
         gallery: [],
@@ -693,19 +701,11 @@ export default function ProductForm() {
 
               {/* Video URL */}
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-                <FormField
-                  label="Product Video URL (Optional)"
-                  hint="Provide a YouTube or Vimeo video link to display on the product page."
-                >
-                  <div className="relative">
-                    <Video className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <Input
-                      {...register("videoUrl")}
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      className="h-9 pl-9 text-xs rounded-md"
-                    />
-                  </div>
-                </FormField>
+                <YouTubeField
+                  value={watch("videoUrl") || ""}
+                  onChange={(url) => setValue("videoUrl", url, { shouldValidate: true })}
+                  error={errors.videoUrl?.message}
+                />
               </div>
             </div>
           </SectionCard>
@@ -771,6 +771,9 @@ export default function ProductForm() {
               </button>
             </div>
           </SectionCard>
+
+          {/* Internal: reseller, their product code, purchase price and profit */}
+          <ResellerSection form={form} />
 
           {/* If Single: Render SingleProduct financial inputs */}
           {productType === "single" && <SingleProduct form={form} />}

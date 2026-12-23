@@ -3,6 +3,7 @@ import { db } from "@/prisma/db";
 import { acc } from "@prisma/orm-mongo/query-builder";
 import { MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { formatOrderForUI } from "@/lib/order-utils";
+import { toCustomerOrder } from "@/lib/private-fields";
 import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
 import { CouponRecord, evaluateCoupon, normalizeCouponCode } from "@/lib/coupon";
 import { computeEffectivePrice } from "@/lib/pricing";
@@ -456,7 +457,7 @@ export async function POST(req: Request) {
       {
         success: true,
         message: "Order created successfully",
-        data: formatOrderForUI(fullOrder),
+        data: isAdmin ? formatOrderForUI(fullOrder) : toCustomerOrder(formatOrderForUI(fullOrder)),
       },
       { status: 201 }
     );

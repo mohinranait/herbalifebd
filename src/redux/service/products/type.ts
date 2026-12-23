@@ -69,6 +69,11 @@ export interface IProduct {
   brandId?: string | null;
   brand?: IProductBrandRef | null;
 
+  /** Admin responses only: never sent to the storefront */
+  resellerId?: string | null;
+  reseller?: { id: string; name: string; phone?: string | null } | null;
+  resellerCode?: string | null;
+
   stock?: number | null;
   trackStock?: boolean | null;
 

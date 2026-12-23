@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseYouTubeUrl } from "@/lib/youtube";
 
 /**  Variation Schema */
 const variationSchema = z.object({
@@ -67,7 +68,13 @@ export const productSchema = z.object({
   name: z.string().min(2, "Product name is required"),
 
   slug: z.string().optional(),
-  videoUrl: z.string().optional(),
+  videoUrl: z
+    .string()
+    .trim()
+    .refine((url) => !url || parseYouTubeUrl(url) !== null, {
+      message: "This is not a YouTube video link. Copy the link from YouTube's Share button.",
+    })
+    .optional(),
 
   shortDescription: z.string().optional(),
   description: z.string().optional(),
@@ -90,6 +97,10 @@ export const productSchema = z.object({
   category: z.string().min(1, "Category is required"),
 
   brand: z.string().optional(),
+
+  /** Internal: who the product is sourced from and their code for it */
+  resellerId: z.string().optional(),
+  resellerCode: z.string().trim().optional(),
 
   stock: z.coerce.number().min(0).optional(),
 

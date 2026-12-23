@@ -2,344 +2,167 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import {
-  Star,
-  ShieldCheck,
-  Truck,
-  RotateCcw,
-  Award,
-  ArrowRight,
-  Phone,
-  MessageCircle,
-  Zap,
-  CheckCircle2,
-  Clock,
-  Sparkles,
-  Share2,
-  Check,
-  Package,
-} from 'lucide-react';
+import { ArrowDown, MessageCircle, Phone, Play, Star, Truck } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
 import { IProduct } from '@/redux/service/products/type';
-import { IAppSettings } from '@/models/app-setting';
-import { toast } from 'sonner';
+import type { LandingPrice } from './LandingView';
 
 interface LandingHeroProps {
   product: IProduct;
-  appSetting?: IAppSettings | null;
+  images: string[];
+  price: LandingPrice;
+  rating: number;
+  reviewCount: number;
+  phone: string;
+  waUrl: string;
   onScrollToOrder: () => void;
-  offerPrice: number;
-  regularPrice: number;
-  discountPercent: number;
 }
 
 export default function LandingHero({
   product,
-  appSetting,
+  images,
+  price,
+  rating,
+  reviewCount,
+  phone,
+  waUrl,
   onScrollToOrder,
-  offerPrice,
-  regularPrice,
-  discountPercent,
 }: LandingHeroProps) {
-  // Gallery images array
-  const images = React.useMemo(() => {
-    const list: string[] = [];
-    if (product.thumbnail) list.push(product.thumbnail);
-    if (product.gallery && product.gallery.length > 0) {
-      product.gallery.forEach((img) => {
-        if (!list.includes(img)) list.push(img);
-      });
-    }
-    return list.length > 0 ? list : ['/images/placeholder.png'];
-  }, [product]);
-
-  const [activeImageIdx, setActiveImageIdx] = useState(0);
-
-  const phone = appSetting?.contactPhone || '01602094399';
-  const cleanPhone = phone.replace(/[^0-9]/g, '');
-  const waUrl = `https://wa.me/88${cleanPhone.startsWith('88') ? cleanPhone.slice(2) : cleanPhone}?text=${encodeURIComponent(
-    `হ্যালো! আমি "${product.name}" সম্পর্কে জানতে এবং অর্ডার করতে চাই।`
-  )}`;
-
-  const stock = product.stock ?? 15;
-
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({ title: product.name, url: window.location.href }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success('লিংক কপি করা হয়েছে!');
-    }
-  };
+  const [active, setActive] = useState(0);
+  const saving = price.originalPrice - price.finalPrice;
 
   return (
-    <section className="relative overflow-hidden pt-6 pb-12 sm:pb-16 bg-gradient-to-b from-orange-50/40 via-white to-slate-50/60">
-      {/* Ambient background glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-br from-brand/10 via-amber-200/20 to-transparent blur-3xl pointer-events-none -z-10" />
+    <section className="relative">
+      {/* The shop's theme colour carries the product photo, up to the edge of the screen */}
+      <div className="absolute inset-y-0 right-0 hidden w-[52%] bg-brand lg:block" aria-hidden />
 
-      <div className="container mx-auto max-w-[1240px] px-4">
-        {/* Breadcrumb Tag & Share */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-brand-light text-brand border border-brand-border">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{product.brand?.name || 'অরিজিনাল প্রিমিয়াম কালেকশন'}</span>
-            </span>
-
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>১০০% জেনুইন অথেনটিক</span>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleShare}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>শেয়ার করুন</span>
-          </button>
-        </div>
-
-        {/* ------------------------------------------------------------- */}
-        {/* HERO GRID: 2 COLUMNS                                          */}
-        {/* ------------------------------------------------------------- */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* ----------------------------------------------------------- */}
-          {/* LEFT: PRODUCT IMAGE GALLERY                                 */}
-          {/* ----------------------------------------------------------- */}
-          <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-28">
-            {/* Main Stage Image */}
-            <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-white border border-slate-200 shadow-lg shadow-slate-200/50 group">
+      <div className="relative mx-auto grid max-w-[1240px] lg:min-h-[640px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:px-8">
+        {/* Photo */}
+        <div className="bg-brand px-4 pb-5 pt-5 lg:order-2 lg:flex lg:flex-col lg:justify-center lg:bg-transparent lg:py-12 lg:pl-14 lg:pr-0">
+          <div className="relative mx-auto w-full max-w-[540px]">
+            <div className="relative aspect-square overflow-hidden rounded-2xl bg-white shadow-xl shadow-black/15">
               <Image
-                src={images[activeImageIdx] || '/images/placeholder.png'}
+                key={images[active]}
+                src={images[active]}
                 alt={product.name}
                 fill
                 priority
-                className="object-contain p-4 sm:p-6 transition-transform duration-500 group-hover:scale-105"
+                sizes="(max-width: 1024px) 100vw, 540px"
+                className="object-contain"
               />
-
-              {/* Discount Tag Top-Left */}
-              {discountPercent > 0 && (
-                <div className="absolute top-4 left-4 bg-gradient-to-r from-rose-500 to-red-600 text-white text-xs sm:text-sm font-extrabold px-3 py-1.5 rounded-full shadow-md shadow-rose-500/30 flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5 fill-current" />
-                  <span>{Math.round(discountPercent)}% ছাড়</span>
-                </div>
-              )}
-
-              {/* Stock Indicator Top-Right */}
-              <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-full text-xs font-bold text-amber-700 border border-amber-200 shadow-2xs flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                <span>
-                  {stock > 10 ? 'স্টকে পর্যাপ্ত আছে' : `মাত্র ${stock} টি বাকি আছে!`}
-                </span>
-              </div>
-
-              {/* Free Delivery Ribbon if applicable */}
-              {product.isFreeShipping && (
-                <div className="absolute bottom-4 left-4 bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded-lg shadow-md flex items-center gap-1.5">
-                  <Truck className="w-3.5 h-3.5" />
-                  <span>সারা দেশে ফ্রি ডেলিভারি</span>
-                </div>
-              )}
             </div>
 
-            {/* Thumbnail switcher */}
-            {images.length > 1 && (
-              <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-thin">
-                {images.map((img, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setActiveImageIdx(idx)}
-                    className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                      activeImageIdx === idx
-                        ? 'border-brand ring-2 ring-brand/30 shadow-md scale-102 bg-white'
-                        : 'border-slate-200 bg-white/80 opacity-70 hover:opacity-100 hover:border-slate-300'
-                    }`}
-                  >
-                    <Image
-                      src={img}
-                      alt={`Thumbnail ${idx + 1}`}
-                      fill
-                      className="object-contain p-1.5"
-                    />
-                  </button>
-                ))}
+            {price.discountPercent >= 1 && (
+              <div className="absolute -top-2 right-3 flex h-20 w-20 rotate-6 flex-col items-center justify-center rounded-full bg-slate-950 text-white ring-4 ring-white sm:h-24 sm:w-24 lg:-right-5 lg:-top-5">
+                <span className="text-xl font-extrabold leading-tight sm:text-2xl">
+                  {Math.round(price.discountPercent)}%
+                </span>
+                <span className="text-sm font-semibold leading-tight">ছাড়</span>
               </div>
             )}
           </div>
 
-          {/* ----------------------------------------------------------- */}
-          {/* RIGHT: INFORMATIVE SHOWCASE (NO VARIANT SELECTOR HERE)       */}
-          {/* ----------------------------------------------------------- */}
-          <div className="lg:col-span-6 space-y-6">
-            {/* Title & Short Description */}
-            <div className="space-y-3">
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                {product.name}
-              </h1>
-
-              {product.shortDescription && (
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-normal">
-                  {product.shortDescription}
-                </p>
-              )}
-
-              {/* Ratings and review badge */}
-              <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-slate-600 pt-1">
-                <div className="flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                  <div className="flex items-center text-amber-500">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-current" />
-                    ))}
-                  </div>
-                  <span className="font-extrabold text-slate-800 ml-1">
-                    {product.ratingsAverage ? product.ratingsAverage.toFixed(1) : '4.9'}
-                  </span>
-                  <span className="text-slate-400">/ 5.0</span>
-                </div>
-
-                <span className="font-semibold text-slate-700">
-                  ({product.totalReviews || 128} টি ভেরিফাইড রিভিউ)
-                </span>
-
-                <span className="inline-flex items-center gap-1 font-bold text-emerald-600">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>৯৮% গ্রাহক সন্তুষ্ট</span>
-                </span>
-              </div>
+          {images.length > 1 && (
+            <div className="mx-auto mt-4 flex w-full max-w-[540px] gap-3 overflow-x-auto p-1">
+              {images.map((img, i) => (
+                <button
+                  key={img}
+                  type="button"
+                  onClick={() => setActive(i)}
+                  aria-label={`ছবি ${i + 1} দেখুন`}
+                  aria-pressed={i === active}
+                  className={`relative h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-white transition-opacity sm:h-20 sm:w-20 ${
+                    i === active ? 'ring-3 ring-slate-950' : 'opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <Image src={img} alt="" fill sizes="80px" className="object-contain" />
+                </button>
+              ))}
             </div>
+          )}
+        </div>
 
-            {/* --------------------------------------------------------- */}
-            {/* PRICE CARD BOX                                            */}
-            {/* --------------------------------------------------------- */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-white border-2 border-orange-200/80 shadow-md shadow-orange-500/5 space-y-3">
-              <div className="flex items-baseline gap-3 flex-wrap">
-                <span className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-                  {CURRENCY} {offerPrice.toLocaleString()}
-                </span>
+        {/* Name, price, order */}
+        <div className="flex flex-col justify-center px-4 py-8 lg:order-1 lg:py-12 lg:pl-0 lg:pr-14">
+          <h1 className="text-balance break-words text-3xl font-extrabold leading-tight sm:text-4xl xl:text-5xl xl:leading-[1.12]">
+            {product.name}
+          </h1>
 
-                {regularPrice > offerPrice && (
-                  <del className="text-lg sm:text-xl text-slate-400 font-semibold">
-                    {CURRENCY} {regularPrice.toLocaleString()}
-                  </del>
-                )}
+          {reviewCount > 0 && (
+            <p className="mt-4 flex items-center gap-2 text-base text-slate-700">
+              <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
+              <span className="font-bold text-slate-950">{rating.toFixed(1)}</span>
+              <span>({reviewCount} টি রিভিউ)</span>
+            </p>
+          )}
 
-                {discountPercent > 0 && (
-                  <span className="px-3 py-1 rounded-full text-xs font-black bg-rose-600 text-white tracking-wide">
-                    সাশ্রয়: {CURRENCY} {(regularPrice - offerPrice).toLocaleString()} (
-                    {Math.round(discountPercent)}% ছাড়)
-                  </span>
-                )}
-              </div>
+          {product.shortDescription && (
+            <p className="mt-4 max-w-[52ch] text-base leading-relaxed text-slate-700 sm:text-lg sm:leading-relaxed">
+              {product.shortDescription}
+            </p>
+          )}
 
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 pt-1 border-t border-orange-200/60">
-                <Clock className="w-4 h-4 text-orange-600 shrink-0" />
-                <span>আজকের এই বিশেষ মূল্য ও স্টক অফার সীমিত সময়ের জন্য প্রযোজ্য!</span>
-              </div>
-            </div>
+          <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-4xl font-extrabold sm:text-5xl">
+              {CURRENCY} {price.finalPrice.toLocaleString()}
+            </span>
+            {saving > 0 && (
+              <del className="text-xl text-slate-500">
+                {CURRENCY} {price.originalPrice.toLocaleString()}
+              </del>
+            )}
+            {price.startsFrom && <span className="text-lg text-slate-700">থেকে শুরু</span>}
+          </div>
 
-            {/* --------------------------------------------------------- */}
-            {/* PRODUCT HIGHLIGHT BULLETS (INFORMATIVE SYSTEM)            */}
-            {/* --------------------------------------------------------- */}
-            <div className="space-y-3 p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <Package className="w-4 h-4 text-brand" />
-                <span>প্রোডাক্টের মূল বৈশিষ্ট্যসমূহ:</span>
-              </h3>
+          {saving > 0 && (
+            <p className="mt-2 text-base font-semibold text-emerald-700">
+              আপনার সাশ্রয় {CURRENCY} {saving.toLocaleString()}
+            </p>
+          )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm text-slate-700">
-                <div className="flex items-start gap-2 bg-white p-2.5 rounded-xl border border-slate-100">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span className="font-medium">১০০% আসল ও ইনট্যাক্ট প্রোডাক্ট</span>
-                </div>
-                <div className="flex items-start gap-2 bg-white p-2.5 rounded-xl border border-slate-100">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span className="font-medium">আন্তর্জাতিক প্রিমিয়াম মান নিশ্চিত</span>
-                </div>
-                <div className="flex items-start gap-2 bg-white p-2.5 rounded-xl border border-slate-100">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span className="font-medium">ক্যাশ অন ডেলিভারিতে চেক করে পেমেন্ট</span>
-                </div>
-                <div className="flex items-start gap-2 bg-white p-2.5 rounded-xl border border-slate-100">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span className="font-medium">সারা বাংলাদেশে দ্রুততম হোম ডেলিভারি</span>
-                </div>
-              </div>
-            </div>
+          {product.isFreeShipping && (
+            <p className="mt-2 flex items-center gap-2 text-base font-semibold text-emerald-700">
+              <Truck className="h-5 w-5" />
+              <span>এই পণ্যে ডেলিভারি ফ্রি</span>
+            </p>
+          )}
 
-            {/* --------------------------------------------------------- */}
-            {/* CALL TO ACTION BUTTONS (Smooth scroll to order section)   */}
-            {/* --------------------------------------------------------- */}
-            <div className="space-y-3 pt-1">
-              <button
-                type="button"
-                onClick={onScrollToOrder}
-                className="w-full h-14 sm:h-16 rounded-2xl font-black text-base sm:text-lg text-white bg-gradient-to-r from-brand via-orange-500 to-amber-500 hover:brightness-105 transition-all shadow-xl shadow-brand/30 flex items-center justify-center gap-3 cursor-pointer group active:scale-98 animate-pulse hover:animate-none"
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <button
+              type="button"
+              onClick={onScrollToOrder}
+              className="inline-flex h-14 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand px-6 xl:px-8 text-lg font-bold text-white transition-colors hover:bg-brand-hover"
+            >
+              <span>এখনই অর্ডার করুন</span>
+              <ArrowDown className="h-5 w-5" />
+            </button>
+            {product.videoUrl && (
+              <a
+                href="#video"
+                className="inline-flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-slate-950 px-6 text-lg font-bold transition-colors hover:bg-slate-950 hover:text-white"
               >
-                <span>অর্ডার করতে এখানে ক্লিক করুন</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
-              </button>
+                <Play className="h-5 w-5 fill-current" />
+                <span>ভিডিও দেখুন</span>
+              </a>
+            )}
+          </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <a
-                  href={waUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-12 rounded-xl font-bold text-xs sm:text-sm text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-600" />
-                  <span>WhatsApp এ কথা বলুন</span>
-                </a>
-
-                <a
-                  href={`tel:${phone}`}
-                  className="w-full h-12 rounded-xl font-bold text-xs sm:text-sm text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
-                >
-                  <Phone className="w-4 h-4 text-slate-600" />
-                  <span>কল করুন: {phone}</span>
-                </a>
-              </div>
-            </div>
-
-            {/* --------------------------------------------------------- */}
-            {/* 4 PILLARS OF TRUST / VALUE PROPOSITIONS                   */}
-            {/* --------------------------------------------------------- */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/80 text-center space-y-1 shadow-2xs">
-                <div className="w-8 h-8 rounded-xl bg-orange-50 text-brand mx-auto flex items-center justify-center">
-                  <Truck className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-slate-800">দ্রুত ডেলিভারি</p>
-                <p className="text-[10px] text-slate-500">১-৩ কার্যদিবসে</p>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/80 text-center space-y-1 shadow-2xs">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center">
-                  <Award className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-slate-800">ক্যাশ অন ডেলিভারি</p>
-                <p className="text-[10px] text-slate-500">হাতে পেয়ে পরিশোধ</p>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/80 text-center space-y-1 shadow-2xs">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center">
-                  <RotateCcw className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-slate-800">সহজ রিটার্ন</p>
-                <p className="text-[10px] text-slate-500">৭ দিনের মধ্যে</p>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/80 text-center space-y-1 shadow-2xs">
-                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 mx-auto flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-slate-800">১০০% আসল</p>
-                <p className="text-[10px] text-slate-500">অথেনটিক পণ্য</p>
-              </div>
-            </div>
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-1 text-base">
+            <span className="text-slate-600">কিছু জানতে চান?</span>
+            <a
+              href={`tel:${phone}`}
+              className="inline-flex min-h-11 items-center gap-2 font-semibold underline-offset-4 hover:underline"
+            >
+              <Phone className="h-4 w-4" /> কল করুন
+            </a>
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-700 underline-offset-4 hover:underline"
+            >
+              <MessageCircle className="h-4 w-4" /> WhatsApp
+            </a>
           </div>
         </div>
       </div>

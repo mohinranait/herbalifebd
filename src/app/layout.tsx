@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import {  Geist_Mono, Roboto } from "next/font/google"
+import { Geist } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
 import ReduxProvider from "@/providers/ReduxProvider";
@@ -7,12 +7,8 @@ import { cn } from "@/lib/utils";
 import { getAppSetting } from "@/lib/get-app-setting";
 import ThemeStyle from "@/components/shared/ThemeStyle";
 
-const roboto = Roboto({subsets:['latin'],variable:'--font-sans'})
-
-const fontMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-})
+// The one font of the whole website (admin panel included)
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export default async function RootLayout({
   children,
@@ -24,7 +20,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("antialiased", fontMono.variable, "font-sans", roboto.variable)}
+      className={cn("antialiased font-sans", geist.variable)}
       // suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">

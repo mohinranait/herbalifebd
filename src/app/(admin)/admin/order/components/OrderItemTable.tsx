@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Download, Printer, Loader2, ExternalLink, Package } from "lucide-react";
+import { Download, Printer, Loader2, ExternalLink, Package, Handshake } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -176,6 +176,30 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
                                 {k}: {String(v)}
                               </span>
                             ))}
+                          </div>
+                        )}
+                        {/* For the shop owner only: hidden when the page is printed for a customer */}
+                        {(item.reseller || item.resellerCode) && (
+                          <div className="print:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-[11px] text-slate-500">
+                            <Handshake className="w-3 h-3 text-primary" />
+                            {item.reseller && (
+                              <span className="font-semibold text-slate-700">{item.reseller.name}</span>
+                            )}
+                            {item.reseller?.phone && (
+                              <a href={`tel:${item.reseller.phone}`} className="hover:underline">
+                                {item.reseller.phone}
+                              </a>
+                            )}
+                            {item.resellerCode && (
+                              <span>
+                                Code: <span className="font-mono font-semibold text-slate-700">{item.resellerCode}</span>
+                              </span>
+                            )}
+                            {item.costPrice ? (
+                              <span>
+                                Purchase: {CURRENCY} {item.costPrice.toLocaleString("en-IN")}
+                              </span>
+                            ) : null}
                           </div>
                         )}
                       </div>

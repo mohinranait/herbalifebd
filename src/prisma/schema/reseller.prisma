@@ -1,0 +1,14 @@
+// use prisma-8
+
+model Reseller {
+  id        ObjectId           @id @map("_id")
+  name      String
+  phone     String?
+  address   String?
+  note      String?
+  createdAt temporal.CreatedAt
+  updatedAt temporal.UpdatedAt
+
+  @@index([name])
+  @@map("resellers")
+}

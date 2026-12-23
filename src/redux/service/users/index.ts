@@ -31,7 +31,7 @@ export const userApi = baseApi.injectEndpoints({
     }),
 
 
-    updateUser: builder.mutation<IUser, {id:string,payload:TUserInput}>({
+    updateUser: builder.mutation<IUser, {id:string,payload:TUserInput | { password: string }}>({
       query: ({ id, payload }) => ({
         url: `/admin/users/${id}`,
         method: 'PATCH',

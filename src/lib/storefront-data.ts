@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { db } from "@/prisma/db";
+import { toPublicProduct } from "@/lib/private-fields";
 import { acc } from "@prisma/orm-mongo/query-builder";
 import { ObjectId } from "@prisma/orm-mongo/bson";
 import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
@@ -161,7 +162,7 @@ const REVALIDATE_SECONDS = 300;
 
 // Part of every cache key. Bump it whenever the shape of the cached data changes,
 // so entries written by an older version of the code are never served.
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 
 const TAG = {
   products: "sf:products",
@@ -423,7 +424,7 @@ async function loadCards(query: PrismaCollectionQuery, page: number, limit: numb
 
   // Same shape as `.include("category").include("brand")` would give
   const rows: IProduct[] = products.map((product) => ({
-    ...product,
+    ...toPublicProduct(product),
     category: categoryById.get(String(product.categoryId)) ?? null,
     brand: brandById.get(String(product.brandId)) ?? null,
   }));
@@ -756,7 +757,7 @@ export const getProductBySlug = cached(
       .include("variations", (v: PrismaCollectionQuery) => v.all())
       .first()) as IProduct | null;
 
-    return product ? plain(product) : null;
+    return product ? plain(toPublicProduct(product)) : null;
   }
 );
 

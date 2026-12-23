@@ -1,6 +1,6 @@
 'use client';
 import { IProduct } from "@/redux/service/products/type";
-import { ArrowRight, Heart, ShoppingCart, Star } from "lucide-react";
+import { ArrowRight, Heart, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { CURRENCY } from "@/lib/envSecret";
@@ -35,9 +35,7 @@ const ProductCard = ({ product }: Props) => {
     productType,
     gallery,
     variations,
-    ratingsAverage,
-    totalReviews,
-    brand
+    brand,
   } = product || {};
 
   // Find product image
@@ -146,27 +144,49 @@ const ProductCard = ({ product }: Props) => {
   const discountAmount = getOfferAmount();
   const discountPercent = getDiscountPercentage();
 
-  // Brand name or fallback
-  const brandName = brand?.name || 'No Brand';
-
   return (
     <div className="group relative bg-white border border-slate-200 hover:border-brand rounded-xl overflow-hidden p-2 flex flex-col justify-between transition-all duration-300 h-full">
-      {/* Top Badges */}
-      <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between pointer-events-none">
-        {discountPercent > 0 ? (
-          <span className="bg-rose-500 text-white font-bold text-[10px] md:text-xs px-2 py-0.5 rounded-md">
-            {discountPercent}% OFF
-          </span>
-        ) : discountAmount > 0 ? (
-          <span className="bg-rose-500 text-white font-bold text-[10px] md:text-xs px-2 py-0.5 rounded-md">
-            ৳{discountAmount} {t["discount-text"] || "ছাড়"}
-          </span>
-        ) : <span />}
+      {/* Top row: badges on the left, wishlist button in the right corner */}
+      <div className="absolute top-3 left-3 right-3 z-10 flex items-start justify-between gap-2 pointer-events-none">
+        <div className="flex flex-wrap items-center gap-1">
+          {discountPercent > 0 ? (
+            <span className="bg-rose-500 text-white font-bold text-[10px] md:text-xs px-2 py-0.5 rounded-md">
+              {discountPercent}% OFF
+            </span>
+          ) : discountAmount > 0 ? (
+            <span className="bg-rose-500 text-white font-bold text-[10px] md:text-xs px-2 py-0.5 rounded-md">
+              ৳{discountAmount} {t["discount-text"] || "ছাড়"}
+            </span>
+          ) : null}
 
-        {isStockOut && (
-          <span className="bg-slate-900/80 text-white text-[10px] md:text-xs font-semibold px-2 py-0.5 rounded-md backdrop-blur-xs">
-            {t["out-of-stock"] || "স্টক আউট"}
-          </span>
+          {isStockOut && (
+            <span className="bg-slate-900/80 text-white text-[10px] md:text-xs font-semibold px-2 py-0.5 rounded-md backdrop-blur-xs">
+              {t["out-of-stock"] || "স্টক আউট"}
+            </span>
+          )}
+        </div>
+
+        {appSetting?.features?.wishlist !== false && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dispatch(toggleWishlist(product));
+              toast.success(isWishlisted ? "উইশলিস্ট থেকে সরানো হয়েছে" : "উইশলিস্টে যোগ করা হয়েছে");
+            }}
+            title={isWishlisted ? "উইশলিস্ট থেকে সরান" : "উইশলিস্টে রাখুন"}
+            aria-label={isWishlisted ? "উইশলিস্ট থেকে সরান" : "উইশলিস্টে রাখুন"}
+            aria-pressed={isWishlisted}
+            className={cn(
+              "pointer-events-auto h-8 w-8 rounded-full border shadow-xs flex items-center justify-center transition-all shrink-0 cursor-pointer",
+              isWishlisted
+                ? "border-rose-300 bg-rose-50 text-rose-500"
+                : "border-slate-200 bg-white/90 text-slate-500 hover:border-rose-300 hover:text-rose-500 hover:bg-rose-50"
+            )}
+          >
+            <Heart className={cn("w-4 h-4", isWishlisted && "fill-rose-500")} />
+          </button>
         )}
       </div>
 
@@ -206,22 +226,9 @@ const ProductCard = ({ product }: Props) => {
           )}
         </Link>
 
-        {/* Brand Tag */}
-        <div className="px-0.5 mb-1 flex items-center justify-between">
-          <span className="text-[11px] md:text-xs font-medium text-brand capitalize line-clamp-1">
-            {brandName}
-          </span>
-          <div className="flex items-center gap-1 text-[11px] text-slate-500">
-            <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-            <span>{ratingsAverage ? Number(ratingsAverage).toFixed(1) : "5.0"}</span>
-            <span className="text-slate-300">|</span>
-            <span className="text-[10px] text-slate-400">{totalReviews || 0}</span>
-          </div>
-        </div>
-
         {/* Title */}
         <Link href={`/products/${slug}`} className="block px-0.5">
-          <h3 className="text-xs md:text-sm font-semibold text-slate-800 hover:text-brand line-clamp-2 md:line-clamp-1 transition-colors leading-snug">
+          <h3 className="text-xs md:text-sm font-semibold text-slate-800 hover:text-brand line-clamp-2 min-h-[2lh] transition-colors leading-snug">
             {name}
           </h3>
         </Link>
@@ -255,27 +262,6 @@ const ProductCard = ({ product }: Props) => {
 
       {/* Action Buttons Row */}
       <div className="flex items-center gap-1.5 pt-1 mt-auto">
-        {appSetting?.features?.wishlist !== false && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              dispatch(toggleWishlist(product));
-              toast.success(isWishlisted ? "উইশলিস্ট থেকে সরানো হয়েছে" : "উইশলিস্টে যোগ করা হয়েছে");
-            }}
-            title={isWishlisted ? "উইশলিস্ট থেকে সরান" : "উইশলিস্টে রাখুন"}
-            className={cn(
-              "h-9 w-9 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
-              isWishlisted
-                ? "border-rose-300 bg-rose-50 text-rose-500"
-                : "border-slate-200 text-slate-500 hover:border-rose-300 hover:text-rose-500 hover:bg-rose-50"
-            )}
-          >
-            <Heart className={cn("w-4 h-4", isWishlisted && "fill-rose-500")} />
-          </button>
-        )}
-
         {/* Cart Icon Button */}
         <button
           type="button"

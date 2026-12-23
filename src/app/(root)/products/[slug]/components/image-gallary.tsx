@@ -6,6 +6,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ZoomIn,
   X,
+  Play,
+  ImageIcon,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -17,14 +19,29 @@ import {
   CarouselItem,
 } from "@/components/ui/carousel";
 import { PRODUCT_IMG } from "@/lib/default-import";
+import { parseYouTubeUrl, youTubeThumbnail } from "@/lib/youtube";
+import { YouTubeFrame } from "@/components/shared/YouTubePlayer";
 
 type Props = {
   product: IProduct;
   images: string[];
   stock: number;
+  videoOpen: boolean;
+  onOpenVideo: () => void;
+  onCloseVideo: () => void;
 };
 
-const ImageGallery = ({ product, images, stock }: Props) => {
+const ImageGallery = ({
+  product,
+  images,
+  stock,
+  videoOpen,
+  onOpenVideo,
+  onCloseVideo,
+}: Props) => {
+  const video = parseYouTubeUrl(product?.videoUrl);
+  const showVideo = Boolean(video) && videoOpen;
+
   const [api, setApi] = useState<CarouselApi>();
   const [lightboxApi, setLightboxApi] = useState<CarouselApi>();
 
@@ -220,6 +237,36 @@ const ImageGallery = ({ product, images, stock }: Props) => {
             <span>জুম করুন</span>
           </div>
 
+          {/* Video: always visible button, plays right here in the preview box */}
+          {video && !showVideo && (
+            <button
+              type="button"
+              onClick={onOpenVideo}
+              className="absolute bottom-3 left-3 z-20 inline-flex h-11 items-center gap-2 rounded-full bg-red-600 pl-2 pr-4 text-sm font-bold text-white shadow-lg transition-colors hover:bg-red-700 cursor-pointer"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-red-600">
+                <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+              </span>
+              <span>ভিডিও দেখুন</span>
+            </button>
+          )}
+
+          {video && showVideo && (
+            <div className="absolute inset-0 z-40 flex flex-col bg-black">
+              <div className="relative flex-1">
+                <YouTubeFrame videoId={video.id} title={product.name} />
+              </div>
+              <button
+                type="button"
+                onClick={onCloseVideo}
+                className="flex h-11 shrink-0 items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition-colors hover:bg-slate-800 cursor-pointer"
+              >
+                <ImageIcon className="h-4 w-4" />
+                <span>ছবি দেখুন</span>
+              </button>
+            </div>
+          )}
+
           {/* Image index counter badge */}
           {displayImages.length > 1 && (
             <div className="absolute left-3 top-3 z-20 rounded bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">
@@ -231,7 +278,7 @@ const ImageGallery = ({ product, images, stock }: Props) => {
         {/* ----------------------------------------------------------------- */}
         {/* THUMBNAILS CAROUSEL (Directly under the main image)              */}
         {/* ----------------------------------------------------------------- */}
-        {displayImages.length > 1 && (
+        {(displayImages.length > 1 || video) && (
           <div className="relative group/thumbs w-full px-1">
             {/* Scrollable Thumbnails Strip */}
             <div
@@ -239,12 +286,15 @@ const ImageGallery = ({ product, images, stock }: Props) => {
               className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1"
             >
               {displayImages.map((img, index) => {
-                const isSelected = current === index;
+                const isSelected = !showVideo && current === index;
                 return (
                   <button
                     key={`thumb-${index}`}
                     type="button"
-                    onClick={() => api?.scrollTo(index)}
+                    onClick={() => {
+                      onCloseVideo();
+                      api?.scrollTo(index);
+                    }}
                     aria-label={`View image ${index + 1}`}
                     className={`relative w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white p-1 ${
                       isSelected
@@ -262,6 +312,33 @@ const ImageGallery = ({ product, images, stock }: Props) => {
                   </button>
                 );
               })}
+
+              {video && (
+                <button
+                  type="button"
+                  onClick={onOpenVideo}
+                  aria-label="ভিডিও দেখুন"
+                  className={`relative w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-black ${
+                    showVideo
+                      ? "border-brand ring-2 ring-brand/30"
+                      : "border-slate-200 hover:border-slate-400"
+                  }`}
+                >
+                  <Image
+                    src={youTubeThumbnail(video.id)}
+                    alt=""
+                    fill
+                    className="object-cover opacity-70"
+                    sizes="80px"
+                  />
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-white">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600">
+                      <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                    </span>
+                    <span className="text-[11px] font-bold leading-none">ভিডিও</span>
+                  </span>
+                </button>
+              )}
             </div>
 
             {/* Left Scroll Arrow */}

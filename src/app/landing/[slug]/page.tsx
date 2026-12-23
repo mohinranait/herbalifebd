@@ -24,11 +24,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const image = product?.gallery?.[0] || product?.thumbnail || '';
-  const title = `${product?.name} - স্পেশাল অফার ও ক্যাশ অন ডেলিভারি`;
+  const title = `${product.name} | ক্যাশ অন ডেলিভারি`;
   const description =
     product?.seoDescription ||
     product?.shortDescription ||
-    `অর্ডার করুন ${product.name}। ১০০% অরিজিনাল, সারা বাংলাদেশে দ্রুত ক্যাশ অন ডেলিভারি।`;
+    `${product.name} অর্ডার করুন। সারা বাংলাদেশে ক্যাশ অন ডেলিভারি, পণ্য হাতে পেয়ে দেখে টাকা দিন।`;
 
   return {
     title,

@@ -102,6 +102,15 @@ const tableColumns = ({ type = "active" }: TableColumnsProps) => {
                   </span>
                 )}
               </div>
+
+              {(product.reseller?.name || product.resellerCode) && (
+                <p className="text-[11px] text-slate-500 truncate">
+                  Reseller:{" "}
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {[product.reseller?.name, product.resellerCode].filter(Boolean).join(" · ")}
+                  </span>
+                </p>
+              )}
             </div>
           </div>
         );

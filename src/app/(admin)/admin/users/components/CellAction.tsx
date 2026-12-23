@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from '@/components/ui/button';
-import { Pen, Trash2 } from 'lucide-react';
+import { KeyRound, Pen, Trash2 } from 'lucide-react';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -11,6 +11,7 @@ import { IUser } from '@/redux/service/users/type';
 import { useDeleteUserMutation } from '@/redux/service/users';
 import Link from 'next/link';
 import handleErrors, { ErrorResponse } from '@/lib/handle-error';
+import ChangePasswordModal from './ChangePasswordModal';
 
 type Props = {
   data: IUser;
@@ -19,6 +20,7 @@ type Props = {
 
 const CellAction = ({ data,  }: Props) => {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
 
   const [deleteUser, { isLoading: deleteLoading }] = useDeleteUserMutation();
 
@@ -43,6 +45,17 @@ const CellAction = ({ data,  }: Props) => {
 
   return (
     <div className="flex justify-end items-center gap-2">
+      {/* CHANGE PASSWORD */}
+      <Button
+        size="icon"
+        variant="outline"
+        type="button"
+        title="Change Password"
+        aria-label={`Change password for ${data?.name}`}
+        onClick={() => setIsPasswordOpen(true)}
+      >
+        <KeyRound />
+      </Button>
 
       {/* EDIT */}
       <Link href={`/admin/users/${data?.id}`}>
@@ -50,7 +63,7 @@ const CellAction = ({ data,  }: Props) => {
           size="icon"
           variant="outline"
           type="button"
-
+          title="Edit User"
         >
           <Pen />
         </Button></Link>
@@ -59,10 +72,17 @@ const CellAction = ({ data,  }: Props) => {
       <Button
         size="icon"
         variant="destructive"
+        title="Delete User"
         onClick={() => setIsDeleteOpen(true)}
       >
         <Trash2 />
       </Button>
+
+      <ChangePasswordModal
+        isOpen={isPasswordOpen}
+        setIsOpen={setIsPasswordOpen}
+        user={data}
+      />
 
       {/* DELETE CONFIRM MODAL (STATE CONTROLLED) */}
       <DeleteAlert isDeleteOpen={isDeleteOpen} setIsDeleteOpen={setIsDeleteOpen} callBack={handleDelete} isLoading={deleteLoading}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Search, User, ShoppingBag, ChevronDown, Zap, X, Heart } from "lucide-react";
+import { Search, User, ShoppingBag, Zap, X, Heart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { setLoginModalOpen } from "@/redux/features/uiSlice";
@@ -9,19 +9,13 @@ import LoginModal from "./login-modal";
 import { toggleCartDroware } from "@/redux/features/cartSlice";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
+import CategoryMenu from "./CategoryMenu";
+import SearchInput from "./SearchInput";
 import { MobileMenu } from "./MobileMenu";
 import HeaderLogo from "./HeaderLogo";
 import MarqueText from "./MarqueText";
 import Link from "next/link";
-import Image from "next/image";
-import { PRODUCT_IMG } from "@/lib/default-import";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 
@@ -47,6 +41,13 @@ export default function Header() {
       mobileInputRef.current?.focus();
     }
   }, [isMobileSearchOpen]);
+
+  // The first sentence can be changed from the translations page in the admin panel
+  const searchPhrases = [
+    t["search-placeholder"] || "আপনার কাঙ্খিত পণ্য সার্চ করুন...",
+    "প্রোটিন শেক খুঁজছেন? এখানে লিখুন...",
+    "হারবাল চা, ভিটামিন, স্কিন কেয়ার...",
+  ];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,49 +78,7 @@ export default function Header() {
 
               <nav className="flex items-center gap-4 lg:gap-5 text-sm font-medium text-slate-700 whitespace-nowrap">
                 {/* Category Dropdown */}
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      className="flex items-center gap-1.5 hover:text-brand transition-colors cursor-pointer py-1 outline-hidden"
-                    >
-                      <span>ক্যাটাগরি</span>
-                      <ChevronDown className="w-4 h-4 text-slate-400" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="start"
-                    className="w-56 max-h-80 overflow-y-auto p-1.5 bg-white border border-slate-200 rounded-lg z-50"
-                  >
-                    {categories.map((cat) => (
-                      <DropdownMenuItem key={cat.id} asChild>
-                        <Link
-                          href={`/shop?category=${cat.id}`}
-                          className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:text-brand hover:bg-brand-light rounded-md cursor-pointer transition-colors"
-                        >
-                          <div className="w-5 h-5 rounded overflow-hidden bg-slate-100 flex items-center justify-center shrink-0">
-                            <Image
-                              src={cat.thumbnail || `/${PRODUCT_IMG}`}
-                              alt={cat.name}
-                              width={20}
-                              height={20}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <span className="line-clamp-1">{cat.name}</span>
-                        </Link>
-                      </DropdownMenuItem>
-                    ))}
-                    <div className="p-1 border-t border-slate-100 mt-1">
-                      <Link
-                        href="/categories"
-                        className="block text-center text-xs font-semibold text-brand hover:underline py-1"
-                      >
-                        সব ক্যাটাগরি দেখুন →
-                      </Link>
-                    </div>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <CategoryMenu categories={categories} />
 
                 {/* Flash Sale */}
                 <Link
@@ -146,9 +105,8 @@ export default function Header() {
               className="hidden md:flex flex-1 min-w-[160px] max-w-md lg:max-w-lg mx-2"
             >
               <div className="flex w-full items-center">
-                <input
-                  type="text"
-                  placeholder={t["search-placeholder"] || "আপনার কাঙ্খিত পণ্য সার্চ করুন..."}
+                <SearchInput
+                  phrases={searchPhrases}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full h-10 px-3.5 text-sm bg-slate-50 border border-slate-200 border-r-0 rounded-l-lg focus:outline-hidden focus:bg-white focus:border-brand text-slate-800 placeholder:text-slate-400 transition-colors"
@@ -241,10 +199,9 @@ export default function Header() {
           {isMobileSearchOpen && (
             <div className="md:hidden pt-2.5 pb-0.5 animate-in fade-in slide-in-from-top-2 duration-200">
               <form onSubmit={handleSearch} className="relative flex items-center w-full">
-                <input
+                <SearchInput
                   ref={mobileInputRef}
-                  type="text"
-                  placeholder={t["search-placeholder"] || "আপনার কাঙ্খিত পণ্য সার্চ করুন..."}
+                  phrases={searchPhrases}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full h-10 pl-3.5 pr-20 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:bg-white focus:border-brand text-slate-800 placeholder:text-slate-400 transition-all shadow-xs"

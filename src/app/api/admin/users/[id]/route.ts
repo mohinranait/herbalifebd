@@ -1,8 +1,20 @@
 import { userSchema } from "@/components/validations/user.schema";
+import { OrmFieldAccessor, getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getAuthUser } from "@/lib/authUser";
+import { z } from "zod";
+
+const passwordOnlySchema = z.object({
+  password: z.string().trim().min(6, "Password must be at least 6 characters"),
+});
+
+const stripPassword = (user: Record<string, unknown>) => {
+  const { password: omittedPassword, ...userWithoutPass } = user;
+  void omittedPassword;
+  return userWithoutPass;
+};
 
 export async function GET(
   req: NextRequest,
@@ -11,7 +23,7 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const existingUser = await db.orm.public.User.first({ id });
+    const existingUser = (await db.orm.public.User.first({ id })) as Record<string, unknown> | null;
     if (!existingUser) {
       return NextResponse.json(
         {
@@ -22,22 +34,20 @@ export async function GET(
       );
     }
 
-    const { password: _, ...userWithoutPass } = existingUser as any;
-
     return NextResponse.json(
       {
         success: true,
         message: "Successfully",
-        data: userWithoutPass,
+        data: stripPassword(existingUser),
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Get User Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );
@@ -49,8 +59,70 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const body = await req.json();
+    const body = (await req.json()) as Record<string, unknown>;
     const { id } = await params;
+
+    const requester = (await getAuthUser().catch(() => null)) as { role?: string } | null;
+    const isAdmin = requester?.role === "Admin";
+
+    const isPasswordOnly =
+      body.password !== undefined &&
+      body.name === undefined &&
+      body.phone === undefined &&
+      body.role === undefined &&
+      body.status === undefined;
+
+    if (body.password !== undefined && String(body.password).trim() !== "" && !isAdmin) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Forbidden: only admins can reset user password here",
+        },
+        { status: 403 }
+      );
+    }
+
+    const existingUser = (await db.orm.public.User.first({ id })) as Record<string, unknown> | null;
+    if (!existingUser) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "User not found",
+        },
+        { status: 404 }
+      );
+    }
+
+    if (isPasswordOnly) {
+      const parsedPassword = passwordOnlySchema.safeParse(body);
+      if (!parsedPassword.success) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: parsedPassword.error.errors[0]?.message || "Invalid password",
+            errors: parsedPassword.error.flatten().fieldErrors,
+          },
+          { status: 400 }
+        );
+      }
+
+      const salt = bcrypt.genSaltSync(10);
+      const hashedPassword = bcrypt.hashSync(parsedPassword.data.password, salt);
+
+      await db.orm.public.User.where({ id }).update({
+        password: hashedPassword,
+      });
+
+      const updatedUser = (await db.orm.public.User.first({ id })) as Record<string, unknown>;
+      return NextResponse.json(
+        {
+          success: true,
+          message: "Password updated successfully",
+          data: stripPassword(updatedUser),
+        },
+        { status: 200 }
+      );
+    }
 
     const parsed = userSchema.safeParse(body);
     if (!parsed.success) {
@@ -64,23 +136,22 @@ export async function PATCH(
       );
     }
 
-    const { phone } = parsed.data;
+    const { phone, password: nextPassword } = parsed.data;
 
-    const existingUser = await db.orm.public.User.first({ id });
-    if (!existingUser) {
+    if (!isAdmin && phone && phone !== existingUser.phone) {
       return NextResponse.json(
         {
           success: false,
-          message: "User not found",
+          message: "Forbidden: only admins can change phone numbers",
         },
-        { status: 404 }
+        { status: 403 }
       );
     }
 
-    if (phone && phone !== existingUser.phone) {
+    if (isAdmin && phone && phone !== existingUser.phone) {
       const duplicate = await db.orm.public.User
         .where({ phone })
-        .where((u: any) => u.id.neq(id))
+        .where((u: OrmFieldAccessor) => u.id.neq(id))
         .first();
 
       if (duplicate) {
@@ -94,41 +165,37 @@ export async function PATCH(
       }
     }
 
-    const requester = (await getAuthUser().catch(() => null)) as { role?: string } | null;
-    const isAdmin = requester?.role === "Admin";
-
-    let password = existingUser.password;
-    if (body.password && body.password.trim()) {
+    let password = String(existingUser.password || "");
+    if (isAdmin && nextPassword && nextPassword.trim()) {
       const salt = bcrypt.genSaltSync(10);
-      password = bcrypt.hashSync(body.password, salt);
+      password = bcrypt.hashSync(nextPassword.trim(), salt);
     }
 
     await db.orm.public.User.where({ id }).update({
-      name: body.name !== undefined ? body.name : existingUser.name,
-      phone: body.phone !== undefined ? body.phone : existingUser.phone,
-      // Only an admin may change a role or status; customers edit just their own profile
+      name: parsed.data.name,
+      // Only an admin may change phone, role, or status; customers edit just their own name
+      phone: isAdmin ? phone : existingUser.phone,
       role: isAdmin && body.role !== undefined ? body.role : existingUser.role,
       status: isAdmin && body.status !== undefined ? body.status : existingUser.status,
       password,
     });
 
-    const updatedUser = await db.orm.public.User.first({ id });
-    const { password: _, ...userWithoutPass } = updatedUser as any;
+    const updatedUser = (await db.orm.public.User.first({ id })) as Record<string, unknown>;
 
     return NextResponse.json(
       {
         success: true,
         message: "User updated successfully",
-        data: userWithoutPass,
+        data: stripPassword(updatedUser),
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Update User Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );
@@ -142,7 +209,7 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    const user = await db.orm.public.User.first({ id });
+    const user = (await db.orm.public.User.first({ id })) as Record<string, unknown> | null;
     if (!user) {
       return NextResponse.json(
         {
@@ -155,22 +222,20 @@ export async function DELETE(
 
     await db.orm.public.User.where({ id }).delete();
 
-    const { password: _, ...userWithoutPass } = user as any;
-
     return NextResponse.json(
       {
         success: true,
         message: "User deleted successfully",
-        data: userWithoutPass,
+        data: stripPassword(user),
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Delete User Error:", error);
     return NextResponse.json(
       {
         success: false,
-        message: error?.message || "Internal Server Error",
+        message: getErrorMessage(error),
       },
       { status: 500 }
     );

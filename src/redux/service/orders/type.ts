@@ -41,6 +41,11 @@ export interface IOrderItem extends Omit<ICartItem, "productType"> {
   id: string;
   categoryName?: string;
   brandName?: string;
+
+  /** Admin responses only: never sent to customers */
+  costPrice?: number | null;
+  reseller?: { id: string; name: string; phone?: string | null } | null;
+  resellerCode?: string | null;
 }
 
 /* -------------------------------------------------------------------------- */

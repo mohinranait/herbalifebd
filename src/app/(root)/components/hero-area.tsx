@@ -13,7 +13,6 @@ import {
 import Autoplay from "embla-carousel-autoplay";
 import { useGetSlidersQuery } from '@/redux/service/sliders';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
-import { RotateCcw, Truck, ShieldCheck, Headphones } from 'lucide-react';
 
 const HeroSection = () => {
   const { data } = useGetSlidersQuery(`page=1&limit=10&isDelete=false&status=true`);
@@ -31,28 +30,7 @@ const HeroSection = () => {
     }) || [];
   }, [data?.data]);
 
-  const trustFeatures = [
-    {
-      icon: RotateCcw,
-      title: "সহজে পরিবর্তনের নিশ্চয়তা",
-      subtitle: "সহজ রিটার্ন ও রিপ্লেসমেন্ট"
-    },
-    {
-      icon: Truck,
-      title: "সারাদেশ ক্যাশ অন হোম ডেলিভারি",
-      subtitle: "দ্রুততম সময়ে পণ্য পৌঁছানো"
-    },
-    {
-      icon: ShieldCheck,
-      title: "নিরাপদে পেমেন্ট করার সহজ মাধ্যম",
-      subtitle: "১০০% নিরাপদ ও সুরক্ষিত"
-    },
-    {
-      icon: Headphones,
-      title: "সর্বক্ষণিক ও দ্রুত গ্রাহক সেবা",
-      subtitle: "২৪/৭ সার্বক্ষণিক সহায়তা"
-    }
-  ];
+
 
   return (
     <section className="pt-2 md:pt-4">
@@ -158,32 +136,6 @@ const HeroSection = () => {
           </div>
         )}
 
-        {/* Sokherhut Style Trust Highlights Card */}
-        <div className="mt-4 bg-white border border-slate-200 rounded-2xl p-4 md:p-5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 divide-y md:divide-y-0 md:divide-x divide-slate-100">
-            {trustFeatures.map((item, idx) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={idx}
-                  className={`flex items-center gap-3 ${idx > 0 ? "pt-3 md:pt-0 md:pl-4" : ""}`}
-                >
-                  <div className="h-10 w-10 md:h-12 md:w-12 rounded-full bg-brand-light text-brand flex items-center justify-center shrink-0">
-                    <Icon className="w-5 h-5 md:w-6 md:h-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs md:text-sm font-bold text-slate-800 line-clamp-1">
-                      {item.title}
-                    </h4>
-                    <p className="text-[11px] md:text-xs text-slate-500 line-clamp-1">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
       </div>
     </section>
   );

@@ -80,7 +80,7 @@ const SingleProduct = ({ form }: Props) => {
     <SectionCard
       icon={<DollarSign size={16} />}
       title="Pricing & Inventory"
-      description="Manage product regular price, discounts, cost price, and available stock"
+      description="Manage product regular price, discounts, and available stock"
     >
       {/* Financial Overview Card */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
@@ -134,7 +134,7 @@ const SingleProduct = ({ form }: Props) => {
       </div>
 
       {/* Pricing Inputs Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
         {/* Regular Price */}
         <div className="space-y-1.5">
           <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -203,27 +203,6 @@ const SingleProduct = ({ form }: Props) => {
           {errors.discountParcent && (
             <p className="text-[11px] text-rose-500 font-medium">{errors.discountParcent.message}</p>
           )}
-        </div>
-
-        {/* Cost Price */}
-        <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Cost / Buying Price
-          </Label>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-              ৳
-            </span>
-            <Input
-              type="number"
-              placeholder="0.00"
-              min={0}
-              step="0.01"
-              className="pl-8 h-9 text-xs rounded-md"
-              {...register("costPrice")}
-            />
-          </div>
-          <p className="text-[10px] text-slate-400">Internal only, never shown to customers</p>
         </div>
       </div>
 

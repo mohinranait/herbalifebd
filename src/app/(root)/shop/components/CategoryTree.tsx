@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { ICategory } from "@/redux/service/categories/type";
-import { ChevronRight, Folder } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 interface CategoryNodeProps {
@@ -17,6 +17,18 @@ function isDescendantActive(id: string, all: ICategory[], activeCat: string): bo
   return all.filter((c) => c.parentId === id).some((c) => isDescendantActive(c.id, all, activeCat));
 }
 
+const rowClass = (isActive: boolean) =>
+  cn(
+    "relative flex w-full items-center gap-2 rounded-lg px-2 text-sm transition-colors",
+    isActive
+      ? "bg-brand-light text-brand font-semibold"
+      : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+  );
+
+const Count = ({ value, isActive }: { value: number; isActive: boolean }) => (
+  <span className={cn("shrink-0 text-xs", isActive ? "text-brand" : "text-slate-400")}>{value}</span>
+);
+
 function CategoryNode({ node, all, activeCat, handleCatChange }: CategoryNodeProps) {
   const children = all.filter((c) => c.parentId === node.id);
   const hasKids = children.length > 0;
@@ -25,47 +37,34 @@ function CategoryNode({ node, all, activeCat, handleCatChange }: CategoryNodePro
 
   return (
     <div>
-      <div className="flex items-center gap-1">
-        {/* Accordion toggle arrow */}
-        <button
-          type="button"
-          onClick={() => hasKids && setOpen((p) => !p)}
-          className={cn(
-            "p-1 rounded-md transition-colors shrink-0",
-            hasKids ? "hover:bg-slate-100 text-slate-400 cursor-pointer" : "opacity-0 pointer-events-none w-5"
-          )}
-        >
-          <ChevronRight
-            className={cn(
-              "w-3.5 h-3.5 transition-transform duration-200",
-              open && "rotate-90 text-slate-700"
-            )}
-          />
-        </button>
-
-        {/* Category button */}
+      <div className={rowClass(isActive)}>
+        {/* The name's click area covers the whole row, except the arrow */}
         <button
           type="button"
           onClick={() => handleCatChange(isActive ? "" : node.id)}
-          className={cn(
-            "flex-1 flex items-center justify-between text-left px-2.5 py-1.5 rounded-lg text-xs sm:text-sm transition-colors cursor-pointer",
-            isActive
-              ? "bg-brand-light text-brand font-semibold border border-brand-border"
-              : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-          )}
+          className="min-w-0 flex-1 truncate py-2 text-left cursor-pointer after:absolute after:inset-0 after:rounded-lg"
         >
-          <span className="line-clamp-1">{node.name}</span>
-          {node?.totalProducts !== undefined && (
-            <span className={cn("text-[11px] ml-1 shrink-0", isActive ? "text-brand font-bold" : "text-slate-400")}>
-              ({node.totalProducts})
-            </span>
-          )}
+          {node.name}
         </button>
+
+        <Count value={node.totalProducts || 0} isActive={isActive} />
+
+        {hasKids && (
+          <button
+            type="button"
+            onClick={() => setOpen((p) => !p)}
+            aria-expanded={open}
+            aria-label={`${node.name} সাব-ক্যাটাগরি`}
+            className="relative z-10 -mr-1 p-1 rounded-md shrink-0 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition-colors cursor-pointer"
+          >
+            <ChevronRight className={cn("w-4 h-4 transition-transform duration-200", open && "rotate-90")} />
+          </button>
+        )}
       </div>
 
       {/* Children Subcategories */}
       {hasKids && open && (
-        <div className="ml-5 pl-2 border-l border-slate-200 mt-0.5 space-y-0.5">
+        <div className="ml-3">
           {children.map((child) => (
             <CategoryNode
               key={child.id}
@@ -91,44 +90,29 @@ export function CategoryTree({
   handleCatChange: (id: string) => void;
 }) {
   const roots = categories.filter((c) => c.parentId === null);
+  // A category's count already includes its sub-categories
+  const total = roots.reduce((sum, root) => sum + (root.totalProducts || 0), 0);
 
   return (
-    <div>
-      <div className="flex items-center gap-1.5 pb-2 mb-2 border-b border-slate-100">
-        <Folder className="w-3.5 h-3.5 text-brand" />
-        <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-          ক্যাটাগরি
-        </span>
-      </div>
+    <div className="-mx-2">
+      <button
+        type="button"
+        onClick={() => handleCatChange("")}
+        className={cn(rowClass(!activeCat), "py-2 text-left cursor-pointer")}
+      >
+        <span className="flex-1">সব ক্যাটাগরি</span>
+        <Count value={total} isActive={!activeCat} />
+      </button>
 
-      <div className="space-y-0.5 max-h-60 overflow-y-auto pr-1">
-        {/* All Products Item */}
-        <div className="flex items-center gap-1">
-          <span className="w-5 shrink-0" />
-          <button
-            type="button"
-            onClick={() => handleCatChange("")}
-            className={cn(
-              "flex-1 text-left px-2.5 py-1.5 rounded-lg text-xs sm:text-sm transition-colors cursor-pointer",
-              !activeCat
-                ? "bg-brand-light text-brand font-semibold border border-brand-border"
-                : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-            )}
-          >
-            সকল প্রডাক্ট
-          </button>
-        </div>
-
-        {roots.map((root) => (
-          <CategoryNode
-            key={root.id}
-            node={root}
-            all={categories}
-            activeCat={activeCat}
-            handleCatChange={handleCatChange}
-          />
-        ))}
-      </div>
+      {roots.map((root) => (
+        <CategoryNode
+          key={root.id}
+          node={root}
+          all={categories}
+          activeCat={activeCat}
+          handleCatChange={handleCatChange}
+        />
+      ))}
     </div>
   );
 }

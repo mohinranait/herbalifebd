@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useMemo, useCallback } from 'react';
+import React from 'react';
 import { IProduct } from '@/redux/service/products/type';
 import { IProductCommentItem } from '@/lib/storefront-data';
+import { computeEffectivePrice } from '@/lib/pricing';
+import { PRODUCT_IMG } from '@/lib/default-import';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
 import LandingHeader from './LandingHeader';
 import LandingHero from './LandingHero';
-import LandingHighlights from './LandingHighlights';
+import LandingTrust from './LandingTrust';
+import LandingVideo from './LandingVideo';
 import LandingDetails from './LandingDetails';
-import LandingHowToUse from './LandingHowToUse';
 import LandingReviews from './LandingReviews';
 import LandingOrderSection from './LandingOrderSection';
 import LandingFaq from './LandingFaq';
@@ -20,132 +22,80 @@ interface LandingViewProps {
   initialComments?: IProductCommentItem[] | null;
 }
 
+/** Cheapest way to buy the product, and whether other options cost more. */
+function getLandingPrice(product: IProduct) {
+  const options =
+    product.productType === 'variant' && product.variations?.length
+      ? product.variations.map((v) =>
+          computeEffectivePrice(v.price, v.offerPriceFixed, v.offerPriceParcent)
+        )
+      : [computeEffectivePrice(product.price, product.discountPrice, product.discountParcent)];
+
+  const lowest = options.reduce((best, item) => (item.finalPrice < best.finalPrice ? item : best));
+  return {
+    ...lowest,
+    startsFrom: options.some((item) => item.finalPrice !== lowest.finalPrice),
+  };
+}
+
+export type LandingPrice = ReturnType<typeof getLandingPrice>;
+
+const scrollToOrder = () =>
+  document.getElementById('order-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+/**
+ * One landing page for every product of the shop. Whatever describes the product
+ * (photos, texts, video, options, reviews) comes from the product itself; the fixed
+ * texts only speak about ordering, delivery and payment, so they fit a lunch box as
+ * well as a headphone. Keep product claims out of these components.
+ */
 export default function LandingView({ product, initialComments }: LandingViewProps) {
   const { data: appSetting } = useGetAppSettingQuery();
+  const price = getLandingPrice(product);
 
-  // Baseline price calculation for hero display
-  const isVariant = product.productType === 'variant' && Boolean(product.variations && product.variations.length > 0);
+  // Counted from the reviews shown below, so the two can never disagree
+  const reviews = initialComments || [];
+  const rating = reviews.length
+    ? reviews.reduce((sum, review) => sum + (review.rating || 0), 0) / reviews.length
+    : 0;
 
-  const regularPrice = useMemo(() => {
-    if (isVariant && product.variations?.[0]) {
-      return product.variations[0].price || 0;
-    }
-    return product.price || 0;
-  }, [isVariant, product]);
-
-  const offerPrice = useMemo(() => {
-    if (isVariant && product.variations?.[0]) {
-      const v = product.variations[0];
-      if (v.offerPriceFixed && v.offerPriceFixed > 0) {
-        return Math.max(0, (v.price ?? 0) - v.offerPriceFixed);
-      }
-      return v.price || 0;
-    }
-    if (product.discountPrice && product.discountPrice > 0) {
-      return Math.max(0, (product.price || 0) - product.discountPrice);
-    }
-    return product.price || 0;
-  }, [isVariant, product]);
-
-  const discountPercent = useMemo(() => {
-    if (regularPrice <= 0 || regularPrice <= offerPrice) return 0;
-    return ((regularPrice - offerPrice) / regularPrice) * 100;
-  }, [regularPrice, offerPrice]);
-
-  const scrollToOrder = useCallback(() => {
-    const el = document.getElementById('order-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, []);
+  const images = Array.from(
+    new Set([product.thumbnail, ...(product.gallery || [])].filter((img): img is string => Boolean(img)))
+  );
+  if (images.length === 0) images.push(`/${PRODUCT_IMG}`);
 
   const phone = appSetting?.contactPhone || '01602094399';
-  const cleanPhone = phone.replace(/[^0-9]/g, '');
-  const waUrl = `https://wa.me/88${cleanPhone.startsWith('88') ? cleanPhone.slice(2) : cleanPhone}?text=${encodeURIComponent(
+  const localPhone = phone.replace(/[^0-9]/g, '').replace(/^88/, '');
+  const waUrl = `https://wa.me/88${localPhone}?text=${encodeURIComponent(
     `হ্যালো! আমি "${product.name}" সম্পর্কে জানতে এবং অর্ডার করতে চাই।`
   )}`;
 
-  const reviews = initialComments || [];
-  const avgRating = product.ratingsAverage || 4.9;
-  const totalReviews = product.totalReviews || reviews.length || 128;
-
   return (
-    <div className="min-h-screen bg-white text-slate-900 antialiased selection:bg-brand selection:text-white">
-      {/* ------------------------------------------------------------- */}
-      {/* 1. STANDALONE URGENCY HEADER & BRAND NAV                      */}
-      {/* ------------------------------------------------------------- */}
-      <LandingHeader
-        appSetting={appSetting}
-        onScrollToOrder={scrollToOrder}
-        productName={product.name}
-      />
+    <div className="min-h-screen bg-white text-slate-950 antialiased selection:bg-brand selection:text-white">
+      <LandingHeader appSetting={appSetting} phone={phone} onScrollToOrder={scrollToOrder} />
 
-      {/* ------------------------------------------------------------- */}
-      {/* 2. HERO SHOWCASE (INFORMATIVE, NO VARIANT SELECTOR HERE)       */}
-      {/* ------------------------------------------------------------- */}
-      <LandingHero
-        product={product}
-        appSetting={appSetting}
-        onScrollToOrder={scrollToOrder}
-        offerPrice={offerPrice}
-        regularPrice={regularPrice}
-        discountPercent={discountPercent}
-      />
+      <main>
+        <LandingHero
+          product={product}
+          images={images}
+          price={price}
+          rating={rating}
+          reviewCount={reviews.length}
+          phone={phone}
+          waUrl={waUrl}
+          onScrollToOrder={scrollToOrder}
+        />
+        <LandingTrust />
+        <LandingVideo product={product} />
+        <LandingDetails product={product} images={images} onScrollToOrder={scrollToOrder} />
+        <LandingReviews reviews={reviews} average={rating} />
+        <LandingOrderSection product={product} appSetting={appSetting} phone={phone} />
+        <LandingFaq appSetting={appSetting} isFreeShipping={Boolean(product.isFreeShipping)} />
+      </main>
 
-      {/* ------------------------------------------------------------- */}
-      {/* 3. PROBLEM VS SOLUTION & VALUE PILLARS                         */}
-      {/* ------------------------------------------------------------- */}
-      <LandingHighlights
-        product={product}
-        onScrollToOrder={scrollToOrder}
-      />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 4. PRODUCT DETAILS, SPECIFICATIONS & VIDEO DEMO               */}
-      {/* ------------------------------------------------------------- */}
-      <LandingDetails product={product} />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 5. 3-STEP USAGE GUIDE & HEALTH TIPS                           */}
-      {/* ------------------------------------------------------------- */}
-      <LandingHowToUse product={product} />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 6. VERIFIED CUSTOMER REVIEWS & TESTIMONIALS                   */}
-      {/* ------------------------------------------------------------- */}
-      <LandingReviews
-        productName={product.name}
-        reviews={reviews}
-        avgRating={avgRating}
-        totalReviews={totalReviews}
-      />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 7. "সহজে অর্ডার করুন" - VARIANT CARDS WITH CHECKBOX + FORM   */}
-      {/* ------------------------------------------------------------- */}
-      <LandingOrderSection
-        product={product}
-        appSetting={appSetting}
-      />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 8. FREQUENTLY ASKED QUESTIONS (FAQ) ACCORDION                 */}
-      {/* ------------------------------------------------------------- */}
-      <LandingFaq />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 9. STANDALONE MINIMAL FOOTER                                  */}
-      {/* ------------------------------------------------------------- */}
-      <LandingFooter
-        appSetting={appSetting}
-        productSlug={product.slug}
-      />
-
-      {/* ------------------------------------------------------------- */}
-      {/* 10. STICKY MOBILE BOTTOM BAR (PRICE + 1-CLICK ORDER)          */}
-      {/* ------------------------------------------------------------- */}
+      <LandingFooter appSetting={appSetting} phone={phone} />
       <LandingStickyMobileBar
-        offerPrice={offerPrice}
+        price={price}
         phone={phone}
         waUrl={waUrl}
         onScrollToOrder={scrollToOrder}

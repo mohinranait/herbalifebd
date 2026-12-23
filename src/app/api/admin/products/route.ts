@@ -74,6 +74,8 @@ export async function POST(req: Request) {
       selectedAttributes: body.selectedAttributes || null,
       categoryId: catId,
       brandId: brId,
+      resellerId: body.resellerId || null,
+      resellerCode: body.resellerCode?.trim() || null,
       stock: productStock,
       trackStock: body.trackStock !== undefined ? Boolean(body.trackStock) : true,
       weight: body.weight ? parseFloat(body.weight) : null,
@@ -164,7 +166,9 @@ export async function GET(req: NextRequest) {
     }
 
     if (search) {
-      collection = collection.where((p: OrmFieldAccessor) => p.name.ilike(`%${search}%`));
+      collection = collection.where((p: OrmFieldAccessor) =>
+        p.$or(p.name.contains(search), p.resellerCode.contains(search))
+      );
     }
 
     const [total, products] = await Promise.all([
@@ -172,6 +176,7 @@ export async function GET(req: NextRequest) {
       collection
         .include("category", (c: OrmIncludeBuilder) => c.select("id", "name", "slug"))
         .include("brand", (b: OrmIncludeBuilder) => b.select("id", "name", "slug"))
+        .include("reseller", (r: OrmIncludeBuilder) => r.select("id", "name", "phone"))
         .include("variations", (v: OrmIncludeBuilder) => v.all())
         .orderBy((p: OrmFieldAccessor) => p.createdAt.desc())
         .offset(skip)

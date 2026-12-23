@@ -19,7 +19,7 @@ export const formateDownloadInvoice = async (order: IOrder) => {
 
   invoiceElement.innerHTML = `
     <div style="
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
       max-width: 800px;
       margin: 0 auto;
       padding: 40px;

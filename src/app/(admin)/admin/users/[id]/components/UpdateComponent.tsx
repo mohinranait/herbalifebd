@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import {  Phone, Calendar, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Phone, Calendar, Save, Eye, EyeOff, KeyRound } from 'lucide-react';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
@@ -44,6 +44,10 @@ function UpdateComponent({ userId }: Props) {
   const user = data?.data;
 
   const [updateUser, {isLoading:updateLoading}] = useUpdateUserMutation()
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmError, setConfirmError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   /* -------------------------------------------------------------------------- */
   /*                                    FORM                                    */
@@ -53,6 +57,7 @@ function UpdateComponent({ userId }: Props) {
     register,
     handleSubmit,
     reset,
+    setValue,
     control,
     formState: { errors },
   } = useForm<TUserInput>({
@@ -62,6 +67,7 @@ function UpdateComponent({ userId }: Props) {
       phone: '',
       role: 'User',
       status: 'Active',
+      password: '',
     },
   });
 
@@ -77,6 +83,7 @@ function UpdateComponent({ userId }: Props) {
       phone: user?.phone || '',
       role: user?.role || 'User',
       status: user?.status || 'Active',
+      password: '',
     });
   }, [user, reset]);
 
@@ -85,15 +92,32 @@ function UpdateComponent({ userId }: Props) {
   /* -------------------------------------------------------------------------- */
 
   const onSubmit = async (values: TUserInput) => {
-    // console.log(values);
+    const trimmedPassword = values.password?.trim() || '';
+    const trimmedConfirm = confirmPassword.trim();
+    if ((trimmedPassword || trimmedConfirm) && trimmedPassword !== trimmedConfirm) {
+      setConfirmError(trimmedPassword ? 'Passwords do not match' : 'Please enter a new password');
+      return;
+    }
+    setConfirmError('');
+
+    const payload: TUserInput = {
+      name: values.name,
+      phone: values.phone,
+      role: values.role,
+      status: values.status,
+      ...(trimmedPassword ? { password: trimmedPassword } : {}),
+    };
 
     try {
-      await updateUser({payload: values, id: userId}).unwrap();
-      toast.success("Successfully updated")
+      await updateUser({ payload, id: userId }).unwrap();
+      toast.success(
+        trimmedPassword ? "User and password updated successfully" : "Successfully updated"
+      );
+      setValue('password', '');
+      setConfirmPassword('');
     } catch (error) {
       console.log({error});
       handleErrors( error as ErrorResponse)
-      
     }
   };
 
@@ -332,22 +356,107 @@ function UpdateComponent({ userId }: Props) {
               {/* PHONE */}
 
               <div>
-                <Label>
+                <Label htmlFor="user-phone">
                   Phone Number
                 </Label>
 
                 <Input
-                  readOnly
-                  disabled
+                  id="user-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="01XXXXXXXXX"
                   className="mt-1.5"
                   {...register('phone')}
                 />
 
-                {errors.phone && (
+                {errors.phone ? (
                   <p className="mt-1 text-sm text-red-500">
                     {errors.phone.message}
                   </p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    11-digit mobile number used for login
+                  </p>
                 )}
+              </div>
+
+              <Separator />
+
+              {/* CHANGE PASSWORD */}
+
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <KeyRound size={16} className="text-muted-foreground" />
+                  <div>
+                    <h4 className="text-sm font-semibold">
+                      Change Password (Optional)
+                    </h4>
+                    <p className="text-xs text-muted-foreground">
+                      Leave blank to keep the current password unchanged
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  <div>
+                    <Label htmlFor="user-new-password">New Password</Label>
+                    <div className="relative mt-1.5">
+                      <Input
+                        id="user-new-password"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="Minimum 6 characters"
+                        autoComplete="new-password"
+                        className="pr-10"
+                        {...register('password')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {errors.password && (
+                      <p className="mt-1 text-sm text-red-500">
+                        {errors.password.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <Label htmlFor="user-confirm-password">Confirm New Password</Label>
+                    <div className="relative mt-1.5">
+                      <Input
+                        id="user-confirm-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        placeholder="Re-enter new password"
+                        autoComplete="new-password"
+                        className="pr-10"
+                        value={confirmPassword}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          if (confirmError) setConfirmError('');
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        aria-label={
+                          showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                        }
+                      >
+                        {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {confirmError && (
+                      <p className="mt-1 text-sm text-red-500">{confirmError}</p>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* BUTTON */}

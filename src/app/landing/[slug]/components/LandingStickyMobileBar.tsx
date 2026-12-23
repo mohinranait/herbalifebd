@@ -1,64 +1,68 @@
 'use client';
 
-import React from 'react';
-import { ShoppingBag, Phone, MessageCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { MessageCircle, Phone } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
+import type { LandingPrice } from './LandingView';
 
 interface LandingStickyMobileBarProps {
-  offerPrice: number;
+  price: LandingPrice;
   phone: string;
   waUrl: string;
   onScrollToOrder: () => void;
 }
 
 export default function LandingStickyMobileBar({
-  offerPrice,
+  price,
   phone,
   waUrl,
   onScrollToOrder,
 }: LandingStickyMobileBarProps) {
+  const [orderVisible, setOrderVisible] = useState(false);
+
+  // Steps aside while the order form is on screen, so it never covers the form
+  useEffect(() => {
+    const section = document.getElementById('order-section');
+    if (!section) return;
+    const observer = new IntersectionObserver(([entry]) => setOrderVisible(entry.isIntersecting));
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  if (orderVisible) return null;
+
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 py-2.5 px-4 lg:hidden shadow-2xl shadow-slate-900/20 safe-area-bottom">
-      <div className="flex items-center justify-between gap-3 max-w-md mx-auto">
-        {/* Price Info */}
-        <div className="min-w-0 pr-1">
-          <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-            অফার মূল্য
-          </p>
-          <p className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-            {CURRENCY} {offerPrice.toLocaleString()}
-          </p>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2">
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0"
-            title="WhatsApp"
-          >
-            <MessageCircle className="w-5 h-5" />
-          </a>
-
-          <a
-            href={`tel:${phone}`}
-            className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0"
-            title="Call"
-          >
-            <Phone className="w-4 h-4" />
-          </a>
-
-          <button
-            type="button"
-            onClick={onScrollToOrder}
-            className="h-11 px-5 rounded-xl font-black text-xs sm:text-sm text-white bg-gradient-to-r from-brand to-amber-500 shadow-md shadow-brand/30 flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>অর্ডার করুন</span>
-          </button>
-        </div>
+    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white px-4 pb-[max(10px,env(safe-area-inset-bottom))] pt-2.5 lg:hidden">
+      <div className="mx-auto flex max-w-xl items-center gap-2">
+        <p className="mr-auto min-w-0 text-lg font-extrabold leading-tight">
+          {CURRENCY} {price.finalPrice.toLocaleString()}
+          {price.startsFrom && (
+            <span className="block text-xs font-medium text-slate-600">থেকে শুরু</span>
+          )}
+        </p>
+        <a
+          href={waUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="WhatsApp এ কথা বলুন"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-emerald-700"
+        >
+          <MessageCircle className="h-5 w-5" />
+        </a>
+        <a
+          href={`tel:${phone}`}
+          aria-label="কল করুন"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300"
+        >
+          <Phone className="h-5 w-5" />
+        </a>
+        <button
+          type="button"
+          onClick={onScrollToOrder}
+          className="h-12 shrink-0 cursor-pointer rounded-lg bg-brand px-5 text-base font-bold text-white"
+        >
+          অর্ডার করুন
+        </button>
       </div>
     </div>
   );

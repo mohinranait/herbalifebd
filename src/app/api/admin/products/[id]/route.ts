@@ -138,6 +138,9 @@ export async function PATCH(
       selectedAttributes: body.selectedAttributes !== undefined ? body.selectedAttributes : existingProduct.selectedAttributes,
       categoryId: catId,
       brandId: brId,
+      resellerId: body.resellerId !== undefined ? body.resellerId || null : existingProduct.resellerId,
+      resellerCode:
+        body.resellerCode !== undefined ? body.resellerCode?.trim() || null : existingProduct.resellerCode,
       stock: productStock,
       trackStock: body.trackStock !== undefined ? Boolean(body.trackStock) : existingProduct.trackStock,
       isFreeShipping: body.shipping?.isFreeShipping !== undefined ? Boolean(body.shipping.isFreeShipping) : existingProduct.isFreeShipping,
