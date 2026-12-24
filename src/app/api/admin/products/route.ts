@@ -1,5 +1,6 @@
 import { db } from "@/prisma/db";
 import { computeEffectivePrice } from "@/lib/pricing";
+import { measurementColumns } from "@/lib/product-measurements";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -78,10 +79,9 @@ export async function POST(req: Request) {
       resellerCode: body.resellerCode?.trim() || null,
       stock: productStock,
       trackStock: body.trackStock !== undefined ? Boolean(body.trackStock) : true,
-      weight: body.weight ? parseFloat(body.weight) : null,
-      dimensionLength: body.dimensions?.length ? parseFloat(body.dimensions.length) : null,
-      dimensionWidth: body.dimensions?.width ? parseFloat(body.dimensions.width) : null,
-      dimensionHeight: body.dimensions?.height ? parseFloat(body.dimensions.height) : null,
+      // The form sends these under "shipping"
+      ...measurementColumns(body),
+      ...measurementColumns(body.shipping),
       isFreeShipping: body.shipping?.isFreeShipping !== undefined ? Boolean(body.shipping.isFreeShipping) : Boolean(body.isFreeShipping),
       seoTitle: body.seo?.title || null,
       seoDescription: body.seo?.description || null,
@@ -107,6 +107,7 @@ export async function POST(req: Request) {
           lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,
           images: Array.isArray(v.images) ? v.images : [],
           attributeConfig: v.attributeConfig || null,
+          ...measurementColumns(v),
           isDefault: Boolean(v.isDefault),
         });
       }

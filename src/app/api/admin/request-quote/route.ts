@@ -1,11 +1,20 @@
 import { db } from "@/prisma/db";
+import { parseReportDate } from "@/lib/profit-report";
 import { trackServerEvent } from "@/lib/server-tracking";
 import { NextRequest, NextResponse } from "next/server";
+
+type CreatedAtFilter = {
+  createdAt: { gte: (value: Date) => unknown; lte: (value: Date) => unknown };
+};
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search") || "";
+    // The whole chosen day in the shop's timezone
+    const date = searchParams.get("date");
+    const from = parseReportDate(date);
+    const to = parseReportDate(date, true);
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "10");
     const skip = (page - 1) * limit;
@@ -15,13 +24,21 @@ export async function GET(req: NextRequest) {
     if (search) {
       collection = collection.where((rq: any) => rq.name.ilike(`%${search}%`));
     }
+    if (from && to) {
+      collection = collection
+        .where((rq: CreatedAtFilter) => rq.createdAt.gte(from))
+        .where((rq: CreatedAtFilter) => rq.createdAt.lte(to));
+    }
 
-    const quotes = await collection
-      .include("product", (p: any) => p.select("id", "name", "slug", "thumbnail"))
-      .orderBy((rq: any) => rq.createdAt.desc())
-      .offset(skip)
-      .limit(limit)
-      .all();
+    const [total, quotes] = await Promise.all([
+      collection.count(),
+      collection
+        .include("product", (p: any) => p.select("id", "name", "slug", "thumbnail"))
+        .orderBy((rq: any) => rq.createdAt.desc())
+        .offset(skip)
+        .limit(limit)
+        .all(),
+    ]);
 
     const formatted = quotes.map((rq: any) => ({
       ...rq,
@@ -41,6 +58,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       data: formatted,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 },
     });
   } catch (error: any) {
     return NextResponse.json(

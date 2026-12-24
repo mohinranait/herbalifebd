@@ -20,8 +20,8 @@ import { useRouter } from "next/navigation";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import RightBar, { AppliedCouponState } from "./components/RightBar";
 import PaymentMethod from "./components/PaymentMethod";
-import { TPaymentMethod } from "@/redux/service/orders/type";
-import { clearShoppingCarts } from "@/redux/features/cartSlice";
+import { IPriceChangedResponse, TPaymentMethod } from "@/redux/service/orders/type";
+import { clearShoppingCarts, syncCartPrices } from "@/redux/features/cartSlice";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -58,7 +58,7 @@ function CheckoutPageContent() {
   const dispatch = useAppDispatch();
   const router = useRouter();
   const { user } = useAppSelector((state) => state.auth);
-  const { data: appSetting } = useGetAppSettingQuery();
+  const { data: appSetting, refetch: refetchAppSetting } = useGetAppSettingQuery();
   const [createOrder, { isLoading }] = useCreateOrderMutation();
   const { carts, subtotal } = useAppSelector((state) => state.cart);
   const trackedCheckoutRef = useRef(false);
@@ -178,11 +178,12 @@ function CheckoutPageContent() {
       subtotal || carts.reduce((sum, c) => sum + (Number(c.salePrice) || 0) * (c.quantity || 1), 0);
 
     const couponDiscount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, calculatedSubtotal) : 0;
+    const total = Math.max(0, calculatedSubtotal - couponDiscount + deliveryCharge);
 
     trackAddPaymentInfo(
       appSetting?.tracking,
       orderItems,
-      Math.max(0, calculatedSubtotal - couponDiscount + deliveryCharge),
+      total,
       data.payment?.method || "COD",
       {
         userId: user?.id || null,
@@ -207,6 +208,7 @@ function CheckoutPageContent() {
       },
       trackingCity: zone?.areaName || undefined,
       eventSourceUrl: typeof window !== "undefined" ? window.location.href : undefined,
+      expectedTotal: total,
     };
 
     try {
@@ -215,6 +217,21 @@ function CheckoutPageContent() {
       dispatch(clearShoppingCarts());
       router.push(`/order/success?oid=${resData?.trackingNumber}`);
     } catch (error) {
+      const answer = (error as { data?: Partial<IPriceChangedResponse> })?.data;
+      if (answer?.code === "PRICE_CHANGED") {
+        // Show the real total first; nothing is ordered until the customer confirms again
+        dispatch(syncCartPrices(answer.items || []));
+        if (appliedCoupon && answer.couponDiscount !== undefined) {
+          setAppliedCoupon({ ...appliedCoupon, discountAmount: answer.couponDiscount });
+        }
+        const { data: latest } = await refetchAppSetting();
+        const latestZones = latest?.shipping?.shippingZones;
+        if (latestZones) {
+          setZone((current) => latestZones.find((z) => z.areaName === current?.areaName) ?? null);
+        }
+        toast.warning(answer.message, { duration: 10000 });
+        return;
+      }
       console.log(error);
       handleErrors(error as ErrorResponse);
     }

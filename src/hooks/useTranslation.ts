@@ -15,7 +15,7 @@ export type TranslationFunction = {
  * Usage:
  * 1. Object property access (matches user's preferred format):
  *    const t = useTranslation();
- *    <h1>{t["shop-new-asca"]}</h1>
+ *    <h1>{t["shop-new-asca"] || "শপে নতুন এসেছে"}</h1>
  *
  * 2. Callable with fallback:
  *    <h1>{t("shop-new-asca", "শপে নতুন এসেছে")}</h1>
@@ -44,7 +44,8 @@ export const useTranslation = (): TranslationFunction => {
         if (prop in target) {
           return (target as any)[prop];
         }
-        return merged[prop] ?? DEFAULT_TRANSLATIONS[prop] ?? prop;
+        // Undefined when there is no text, so `t["key"] || "fallback"` shows the fallback
+        return merged[prop];
       },
     }) as TranslationFunction;
   }, [merged]);

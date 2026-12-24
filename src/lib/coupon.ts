@@ -26,6 +26,8 @@ export type CouponEvalResult =
       error: string;
     };
 
+export const COUPON_LIMIT_MESSAGE = "এই কুপন কোডটির ব্যবহার সীমা শেষ হয়ে গেছে";
+
 export function normalizeCouponCode(code: string): string {
   return String(code || "").trim().toUpperCase();
 }
@@ -52,7 +54,7 @@ export function evaluateCoupon(
   const limit = Number(coupon.usageLimit) || 0;
   const used = Number(coupon.usedCount) || 0;
   if (limit > 0 && used >= limit) {
-    return { valid: false, error: "এই কুপন কোডটির ব্যবহার সীমা শেষ হয়ে গেছে" };
+    return { valid: false, error: COUPON_LIMIT_MESSAGE };
   }
 
   const safeSubtotal = Math.max(0, Number(subtotal) || 0);

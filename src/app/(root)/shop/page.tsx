@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { ShopContent } from './components/ShopContent';
+import { sortForType } from './sort';
 import QueryHydrator from '@/providers/QueryHydrator';
 import { getBrandsByCategory, getProductFilters, safe } from '@/lib/storefront-data';
 import { IProductFilterParams } from '@/redux/client/products/type';
@@ -15,12 +16,14 @@ const ShopPage = async ({ searchParams }: Props) => {
   const params = await searchParams;
   const category = first(params.category);
   const search = first(params.search);
+  const brand = first(params.brand);
 
   // Exactly the first query ShopContent makes for this URL, so its products and
   // brands are already in the page instead of being fetched after it loads.
-  const filterArg: IProductFilterParams = { sort: 'default', page: 1, limit: 20 };
+  const filterArg: IProductFilterParams = { sort: sortForType(first(params.type)), page: 1, limit: 20 };
   if (category) filterArg.category = category;
   if (search) filterArg.search = search;
+  if (brand) filterArg.brand = brand;
 
   const [products, brands] = await Promise.all([
     safe(getProductFilters(filterArg), null),

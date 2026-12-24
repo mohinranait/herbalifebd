@@ -22,12 +22,13 @@ const BrandsSection = () => {
   }
 
   return (
-    <section className="py-6 md:py-8">
+    // The menus link here (/#brands): every logo opens the shop filtered by that brand
+    <section id="brands" className="scroll-mt-20 py-6 md:py-8">
       <SectionHeader
         title="আমাদের ব্র্যান্ড সমূহ"
         titleKey="brands-section-title"
         icon="🏷️"
-        seeAllLink="/brands"
+        seeAllLink="/shop"
         seeAllText="সবগুলো দেখুন"
         seeAllKey="see-all-text"
       />

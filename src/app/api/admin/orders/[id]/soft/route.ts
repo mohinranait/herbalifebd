@@ -24,17 +24,26 @@ export async function PATCH(
 
     const isDeleted = !order.isDeleted;
     const isOpen = ![...CLOSED_STATUSES, "DELIVERED"].includes(order.orderStatus);
-    let nextStatus = order.orderStatus;
+    const cancels = isDeleted && isOpen;
+    const nextStatus = cancels ? "CANCELLED" : order.orderStatus;
 
-    if (isDeleted && isOpen) {
-      await restoreOrderStock(order.items);
-      nextStatus = "CANCELLED";
+    // Only if the status still is what was read, so the goods go back into stock once
+    const updatedCount: number = await db.orm.public.Order
+      .where({ id, orderStatus: order.orderStatus })
+      .updateAndCount({
+        isDeleted,
+        ...(cancels ? { orderStatus: nextStatus, cancelledAt: new Date() } : {}),
+      });
+    if (updatedCount === 0) {
+      return NextResponse.json(
+        { success: false, message: "This order was just changed by someone else. Reload the page and try again." },
+        { status: 409 }
+      );
     }
 
-    await db.orm.public.Order.where({ id }).update({
-      isDeleted,
-      ...(isDeleted && isOpen ? { orderStatus: nextStatus, cancelledAt: new Date() } : {}),
-    });
+    if (cancels) {
+      await restoreOrderStock(order.items);
+    }
 
     return NextResponse.json({
       success: true,

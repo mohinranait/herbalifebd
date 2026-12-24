@@ -102,6 +102,7 @@ export type ProductFilterParams = {
 };
 
 type QueryFieldExpr = {
+  eq: (val: unknown) => unknown;
   asc: () => unknown;
   desc: () => unknown;
   contains: (value: unknown) => unknown;
@@ -162,7 +163,7 @@ const REVALIDATE_SECONDS = 300;
 
 // Part of every cache key. Bump it whenever the shape of the cached data changes,
 // so entries written by an older version of the code are never served.
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 
 const TAG = {
   products: "sf:products",
@@ -467,11 +468,25 @@ async function queryProductList(key: string): Promise<IStorefrontListResponse<IP
       query = query.orderBy(newest);
       break;
     case "offer":
-    case "discount":
+    case "discount": {
+      // The discount of a variant product is on its variations
+      const discounted = (await db.orm.public.ProductVariation
+        .where((v: QueryFilterRecord) => v.$or(v.offerPriceFixed.gt(0), v.offerPriceParcent.gt(0)))
+        .select("productId")
+        .all()) as Array<{ productId: string }>;
+      const variantIds = [...new Set(discounted.map((v) => String(v.productId)))];
+
       query = query
-        .where((p: QueryFilterRecord) => p.$or(p.discountPrice.gt(0), p.discountParcent.gt(0)))
+        .where((p: QueryFilterRecord) =>
+          p.$or(
+            p.discountPrice.gt(0),
+            p.discountParcent.gt(0),
+            ...(variantIds.length > 0 ? [p.$and(p.productType.eq("variant"), p.id.in(variantIds))] : [])
+          )
+        )
         .orderBy(newest);
       break;
+    }
     default:
       query = query.orderBy(newest);
       break;
@@ -566,7 +581,7 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
   // Evaluate prices via lightweight projection, then hydrate full cards ONLY for the current page IDs
   if (needsPriceEvaluation) {
     const candidates = (await query
-      .select("id", "price", "discountPrice", "discountParcent", "effectivePrice", "productType", "ratingsAverage", "createdAt")
+      .select("id", "price", "discountPrice", "discountParcent", "effectivePrice", "productType", "ratingsAverage", "totalSold", "createdAt")
       .include("variations", (v: PrismaCollectionQuery) => v.all())
       .orderBy((p: QueryFilterRecord) => p.createdAt.desc())
       .all()) as Array<{
@@ -577,10 +592,11 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
       effectivePrice?: number | null;
       productType?: string;
       ratingsAverage?: number | null;
+      totalSold?: number | null;
       variations?: Array<{ price?: number | null; offerPriceFixed?: number | null; offerPriceParcent?: number | null }>;
     }>;
 
-    const matched: Array<{ id: string; effectivePrice: number; ratingsAverage: number }> = [];
+    const matched: Array<{ id: string; effectivePrice: number; ratingsAverage: number; totalSold: number }> = [];
     for (const row of candidates) {
       const effectivePrice =
         row.effectivePrice !== null && row.effectivePrice !== undefined
@@ -592,6 +608,7 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
         id: String(row.id),
         effectivePrice,
         ratingsAverage: Number(row.ratingsAverage) || 0,
+        totalSold: Number(row.totalSold) || 0,
       });
     }
 
@@ -601,6 +618,8 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
       matched.sort((a, b) => b.effectivePrice - a.effectivePrice);
     } else if (params.sort === "rating") {
       matched.sort((a, b) => b.ratingsAverage - a.ratingsAverage);
+    } else if (params.sort === "bestselling") {
+      matched.sort((a, b) => b.totalSold - a.totalSold);
     }
 
     const total = matched.length;
@@ -637,6 +656,12 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
       break;
     case "newest":
       ordered = ordered.orderBy((p: QueryFilterRecord) => p.createdAt.desc());
+      break;
+    case "bestselling":
+      ordered = ordered.orderBy([
+        (p: QueryFilterRecord) => p.totalSold.desc(),
+        (p: QueryFilterRecord) => p.createdAt.desc(),
+      ]);
       break;
     default:
       ordered = ordered.orderBy([
@@ -746,12 +771,13 @@ export const getBrandsByCategory = cached(
 /*                               Product details                               */
 /* -------------------------------------------------------------------------- */
 
-/** The full product (description, SEO, variations) or null. */
+/** The full product (description, SEO, variations), or null when it is not for sale (inactive, in the trash). */
 export const getProductBySlug = cached(
   "product-by-slug",
   [TAG.products, TAG.categories, TAG.brands],
   async (slug: string): Promise<IProduct | null> => {
-    const product = (await db.orm.public.Product.where({ slug })
+    const product = (await activeProducts()
+      .where({ slug })
       .include("category", (c: PrismaCollectionQuery) => c.select("id", "name", "slug"))
       .include("brand", (b: PrismaCollectionQuery) => b.select("id", "name", "slug"))
       .include("variations", (v: PrismaCollectionQuery) => v.all())

@@ -62,7 +62,7 @@ const HorizontalProductCard = ({ product }: Props) => {
   }
 
   const brandName = brand?.name || 'No Brand';
-  const isStockOut = (stock ?? 0) === 0;
+  const isStockOut = product?.trackStock !== false && (stock ?? 0) <= 0;
 
   return (
     <Link

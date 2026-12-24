@@ -340,21 +340,86 @@ function toCountFilterExprs(rawFilters: unknown[], collName: string): MongoFilte
   return out;
 }
 
+/* -------------------------------------------------------------------------- */
+/*                     `.include("user", (u) => u.select(…))`                  */
+/* -------------------------------------------------------------------------- */
+// The Mongo ORM's `include` takes only the relation name: it ignores the callback and
+// always loads the whole related row. Public responses would then carry everything the
+// callback meant to leave out (a user's password hash, a product's purchase price), so
+// the selection is applied here to the loaded rows.
+
+/** Relation name to the fields selected from it. */
+type IncludeSelections = Record<string, string[]>;
+
+type IncludeRefiner = (relation: {
+  select: (...fields: string[]) => unknown;
+  all: () => unknown;
+}) => unknown;
+
+/** The fields a refiner selects, or null when it keeps the whole row (`(v) => v.all()`). */
+function selectedFields(refine: IncludeRefiner | undefined): string[] | null {
+  if (typeof refine !== "function") return null;
+  let selected: string[] | null = null;
+  const relation = {
+    select: (...fields: string[]) => {
+      selected = fields;
+      return relation;
+    },
+    all: () => relation,
+  };
+  refine(relation);
+  return selected;
+}
+
+function pickFields(row: unknown, fields: string[]): unknown {
+  if (Array.isArray(row)) return row.map((item) => pickFields(item, fields));
+  if (!row || typeof row !== "object") return row;
+  const source = row as Record<string, unknown>;
+  return Object.fromEntries(fields.filter((field) => field in source).map((field) => [field, source[field]]));
+}
+
+function applySelections<R>(row: R, selections: IncludeSelections): R {
+  if (!row || typeof row !== "object") return row;
+  const result = { ...row } as Record<string, unknown>;
+  for (const [relation, fields] of Object.entries(selections)) {
+    if (relation in result) result[relation] = pickFields(result[relation], fields);
+  }
+  return result as R;
+}
+
 function wrapCollection<T extends OrmCollectionTarget>(
   collection: T,
   collName: string,
-  filters: unknown[] = []
+  filters: unknown[] = [],
+  selections: IncludeSelections = {}
 ): T {
   if (!collection) return collection;
   return new Proxy(collection, {
     get(target, prop, receiver) {
+      if (prop === "include") {
+        return function (relation: string, refine?: IncludeRefiner) {
+          const fields = selectedFields(refine);
+          return wrapCollection(
+            (target.include as (name: string) => OrmCollectionTarget)(relation),
+            collName,
+            filters,
+            fields ? { ...selections, [relation]: fields } : selections
+          );
+        };
+      }
+      if (prop === "all" && Object.keys(selections).length > 0) {
+        return async function () {
+          const rows = await target.all();
+          return rows.map((row) => applySelections(row, selections));
+        };
+      }
       if (prop === "where") {
         return function (filter: unknown) {
           const resolved =
             typeof filter === "function"
               ? (filter as (a: OrmFieldAccessor) => unknown)(fieldAccessor)
               : filter;
-          return wrapCollection(target.where(resolved), collName, [...filters, resolved]);
+          return wrapCollection(target.where(resolved), collName, [...filters, resolved], selections);
         };
       }
       if (typeof prop === "string" && WRITE_METHODS.has(prop) && typeof target[prop] === "function") {
@@ -408,15 +473,13 @@ function wrapCollection<T extends OrmCollectionTarget>(
       }
       if (prop === "orderBy") {
         return function (spec: SortSpecInput) {
-          return wrapCollection(target.orderBy(toSortSpec(spec)), collName, filters);
+          return wrapCollection(target.orderBy(toSortSpec(spec)), collName, filters, selections);
         };
       }
       if (prop === "first") {
-        return function (filter?: Record<string, unknown>) {
-          if (filter && typeof filter === "object") {
-            return target.where(filter).first();
-          }
-          return target.first();
+        return async function (filter?: Record<string, unknown>) {
+          const query = filter && typeof filter === "object" ? target.where(filter) : target;
+          return applySelections(await query.first(), selections);
         };
       }
       const val = Reflect.get(target, prop, receiver);
@@ -424,7 +487,7 @@ function wrapCollection<T extends OrmCollectionTarget>(
         return function (...args: unknown[]) {
           const res = (val as (...a: unknown[]) => unknown).apply(target, args);
           if (res && typeof res === "object" && typeof (res as OrmCollectionTarget).where === "function") {
-            return wrapCollection(res as OrmCollectionTarget, collName, filters);
+            return wrapCollection(res as OrmCollectionTarget, collName, filters, selections);
           }
           return res;
         };

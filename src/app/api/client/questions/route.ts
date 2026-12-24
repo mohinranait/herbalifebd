@@ -15,8 +15,10 @@ export async function GET(req: NextRequest) {
     const limitParam = parseInt(req.nextUrl.searchParams.get("limit") || "50", 10);
     const limit = Number.isFinite(limitParam) ? Math.min(200, Math.max(1, limitParam)) : 50;
 
+    // Everyone can read this: the phone number of who asked stays out
     const questions = await db.orm.public.ProductQuestion
       .where({ productId, isPublished: true })
+      .select("id", "productId", "userName", "question", "answer", "answeredAt", "isPublished", "createdAt")
       .orderBy((q: Record<string, { desc: () => unknown }>) => q.createdAt.desc())
       .limit(limit)
       .all();

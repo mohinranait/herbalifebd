@@ -4,8 +4,14 @@ import { OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { formatOrderForUI } from "@/lib/order-utils";
 import { toCustomerOrder } from "@/lib/private-fields";
 import { withResellers } from "@/lib/order-resellers";
-import { CLOSED_STATUSES, deductOrderStock, restoreOrderStock, validateOrderStockAvailability } from "@/lib/order-stock";
+import { CLOSED_STATUSES, deductOrderStock, restoreOrderStock } from "@/lib/order-stock";
 import { NextRequest, NextResponse } from "next/server";
+
+const orderChangedMeanwhile = () =>
+  NextResponse.json(
+    { success: false, message: "This order was just changed by someone else. Reload the page and try again." },
+    { status: 409 }
+  );
 
 const ORDER_STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
 
@@ -80,32 +86,51 @@ export async function PATCH(
     const wasClosed = CLOSED_STATUSES.includes(previousStatus);
     const willBeClosed = orderStatus ? CLOSED_STATUSES.includes(orderStatus) : wasClosed;
 
-    // Cancelled or returned: goods go back into stock.
-    // A cancelled order that is re-opened verifies stock first and takes them out again.
-    if (!wasClosed && willBeClosed) {
-      await restoreOrderStock(order.items);
-    } else if (wasClosed && !willBeClosed) {
+    const statusChanges = Boolean(orderStatus) && orderStatus !== previousStatus;
+
+    // A cancelled order that is re-opened takes its goods out of stock again, if they are there
+    let releaseStock: (() => Promise<void>) | null = null;
+    if (wasClosed && !willBeClosed) {
       try {
-        await validateOrderStockAvailability(order.items);
+        releaseStock = await deductOrderStock(order.items);
       } catch (stockError: unknown) {
         return NextResponse.json(
           { success: false, message: getErrorMessage(stockError, "Insufficient stock to re-open order") },
           { status: 400 }
         );
       }
-      await deductOrderStock(order.items);
     }
 
-    await db.orm.public.Order.where({ id }).update({
-      orderStatus: orderStatus || order.orderStatus,
-      ...(orderStatus === "DELIVERED" && previousStatus !== "DELIVERED" ? { deliveredAt: new Date() } : {}),
-      ...(orderStatus === "CANCELLED" && previousStatus !== "CANCELLED" ? { cancelledAt: new Date() } : {}),
-      paymentStatus: payment?.status || order.paymentStatus,
-      paymentMethod: payment?.method || order.paymentMethod,
-      ...(courierName !== undefined ? { courierName } : {}),
-      ...(trackingNumber !== undefined ? { trackingNumber } : {}),
-      ...(adminNote !== undefined ? { adminNote } : {}),
-    });
+    // The status only changes if it still is what was read above. A double click or
+    // two admins at once would otherwise move the same goods in stock twice.
+    let updatedCount = 0;
+    try {
+      updatedCount = await db.orm.public.Order
+        .where(statusChanges ? { id, orderStatus: previousStatus } : { id })
+        .updateAndCount({
+          ...(statusChanges ? { orderStatus } : {}),
+          ...(statusChanges && orderStatus === "DELIVERED" ? { deliveredAt: new Date() } : {}),
+          ...(statusChanges && orderStatus === "CANCELLED" ? { cancelledAt: new Date() } : {}),
+          paymentStatus: payment?.status || order.paymentStatus,
+          paymentMethod: payment?.method || order.paymentMethod,
+          ...(courierName !== undefined ? { courierName } : {}),
+          ...(trackingNumber !== undefined ? { trackingNumber } : {}),
+          ...(adminNote !== undefined ? { adminNote } : {}),
+        });
+    } catch (updateError) {
+      await releaseStock?.();
+      throw updateError;
+    }
+
+    if (statusChanges && updatedCount === 0) {
+      await releaseStock?.();
+      return orderChangedMeanwhile();
+    }
+
+    // Cancelled or returned: goods go back into stock
+    if (!wasClosed && willBeClosed) {
+      await restoreOrderStock(order.items);
+    }
 
     const updated = await db.orm.public.Order
       .where({ id })
@@ -149,14 +174,19 @@ export async function DELETE(
     }
 
     const isOpen = ![...CLOSED_STATUSES, "DELIVERED"].includes(order.orderStatus);
+
+    // Only if the status still is what was read, so the goods go back into stock once
+    const updatedCount: number = await db.orm.public.Order
+      .where({ id, orderStatus: order.orderStatus })
+      .updateAndCount({
+        isDeleted: true,
+        ...(isOpen ? { orderStatus: "CANCELLED", cancelledAt: new Date() } : {}),
+      });
+    if (updatedCount === 0) return orderChangedMeanwhile();
+
     if (isOpen) {
       await restoreOrderStock(order.items);
     }
-
-    await db.orm.public.Order.where({ id }).update({
-      isDeleted: true,
-      ...(isOpen ? { orderStatus: "CANCELLED", cancelledAt: new Date() } : {}),
-    });
 
     return NextResponse.json({
       success: true,

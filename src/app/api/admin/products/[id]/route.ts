@@ -1,5 +1,6 @@
 import { productSchema } from "@/components/validations/product";
 import { computeEffectivePrice } from "@/lib/pricing";
+import { measurementColumns } from "@/lib/product-measurements";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
@@ -143,6 +144,7 @@ export async function PATCH(
         body.resellerCode !== undefined ? body.resellerCode?.trim() || null : existingProduct.resellerCode,
       stock: productStock,
       trackStock: body.trackStock !== undefined ? Boolean(body.trackStock) : existingProduct.trackStock,
+      ...measurementColumns(body.shipping),
       isFreeShipping: body.shipping?.isFreeShipping !== undefined ? Boolean(body.shipping.isFreeShipping) : existingProduct.isFreeShipping,
       seoTitle: body.seo?.title !== undefined ? body.seo.title || null : existingProduct.seoTitle,
       seoDescription: body.seo?.description !== undefined ? body.seo.description || null : existingProduct.seoDescription,
@@ -184,6 +186,7 @@ export async function PATCH(
           lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,
           images: Array.isArray(v.images) ? v.images : [],
           attributeConfig: v.attributeConfig || null,
+          ...measurementColumns(v),
           isDefault: Boolean(v.isDefault),
         };
 

@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Loader2, Minus, Plus } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
 import { computeEffectivePrice } from '@/lib/pricing';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
-import { ICartItem } from '@/redux/service/orders/type';
+import { ICartItem, IPriceChangedResponse } from '@/redux/service/orders/type';
 import { IAppSettings } from '@/models/app-setting';
 import { useCreateOrderMutation } from '@/redux/service/orders';
-import { useAppDispatch, useAppSelector } from '@/hooks/hooks';
-import { clearShoppingCarts } from '@/redux/features/cartSlice';
+import { useAppSelector } from '@/hooks/hooks';
+import { useGetAppSettingQuery } from '@/redux/service/setting';
+import { trackAddPaymentInfo, trackInitiateCheckout } from '@/lib/tracking';
 import { toast } from 'sonner';
 import { PRODUCT_IMG } from '@/lib/default-import';
 
@@ -88,9 +89,9 @@ export default function LandingOrderSection({
   phone: shopPhone,
 }: LandingOrderSectionProps) {
   const router = useRouter();
-  const dispatch = useAppDispatch();
   const { user } = useAppSelector((state) => state.auth);
   const [createOrder, { isLoading }] = useCreateOrderMutation();
+  const { refetch: refetchAppSetting } = useGetAppSettingQuery();
 
   const variations: IProductVariant[] = useMemo(
     () => product.variations || [],
@@ -229,6 +230,10 @@ export default function LandingOrderSection({
     if (appSetting?.shipping?.shippingZones && appSetting.shipping.shippingZones.length > 0) {
       return appSetting.shipping.shippingZones;
     }
+    // Without delivery areas the server charges the shop's one default fee
+    if (appSetting) {
+      return [{ areaName: 'সারা বাংলাদেশ', fee: Number(appSetting.shipping?.defaultShippingFee) || 0 }];
+    }
     return [
       { areaName: 'ঢাকার ভিতরে', fee: 60 },
       { areaName: 'ঢাকার বাহিরে', fee: 120 },
@@ -238,9 +243,8 @@ export default function LandingOrderSection({
   const [selectedZoneState, setSelectedZone] = useState<{ areaName: string; fee: number } | null>(null);
 
   const selectedZone = useMemo(() => {
-    if (selectedZoneState && shippingZones.some((z) => z.areaName === selectedZoneState.areaName)) {
-      return selectedZoneState;
-    }
+    const chosen = shippingZones.find((z) => z.areaName === selectedZoneState?.areaName);
+    if (chosen) return chosen;
     return shippingZones[0] || { areaName: 'ঢাকার ভিতরে', fee: 60 };
   }, [shippingZones, selectedZoneState]);
 
@@ -288,8 +292,36 @@ export default function LandingOrderSection({
     return Object.keys(newErrors).length === 0;
   };
 
+  // ---------------------------------------------------------------------------
+  // TRACKING
+  // ---------------------------------------------------------------------------
+  const trackedItems = () =>
+    selectedItems.map((item) => ({
+      id: product.id,
+      name: product.name,
+      price: item.offerPrice,
+      quantity: item.quantity,
+      category: product.category?.name,
+      brand: product.brand?.name,
+      variant: item.variantName || undefined,
+    }));
+
+  // The form is on the page from the start: checkout begins when the visitor starts using it
+  const checkoutTrackedRef = useRef(false);
+  const trackCheckoutStart = () => {
+    if (checkoutTrackedRef.current || !appSetting?.tracking || selectedItems.length === 0) return;
+    checkoutTrackedRef.current = true;
+    trackInitiateCheckout(
+      appSetting.tracking,
+      trackedItems(),
+      itemsSubtotal,
+      user?.id ? { userId: user.id, fullName: user.name, phone: user.phone, country: 'bd' } : undefined
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    trackCheckoutStart();
 
     if (selectedItems.length === 0) {
       toast.error('অনুগ্রহ করে অন্তত একটি ভ্যারিয়েন্ট সিলেক্ট করুন');
@@ -342,12 +374,23 @@ export default function LandingOrderSection({
       pricing: {
         shippingCharge: deliveryCharge,
       },
+      trackingCity: selectedZone.areaName,
+      eventSourceUrl: window.location.href,
+      expectedTotal: grandTotal,
     };
+
+    trackAddPaymentInfo(appSetting?.tracking, trackedItems(), grandTotal, 'COD', {
+      userId: user?.id || null,
+      fullName: payload.shippingAddress.fullName,
+      phone: payload.shippingAddress.phone,
+      address: payload.shippingAddress.address,
+      city: selectedZone.areaName,
+      country: 'bd',
+    });
 
     try {
       const res = await createOrder(payload).unwrap();
       toast.success('আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে!');
-      dispatch(clearShoppingCarts());
 
       if (res?.data?.trackingNumber) {
         router.push(`/order/success?oid=${res.data.trackingNumber}`);
@@ -355,8 +398,16 @@ export default function LandingOrderSection({
         router.push('/order/success');
       }
     } catch (err: unknown) {
+      const answer = (err as { data?: Partial<IPriceChangedResponse> })?.data;
+      if (answer?.code === 'PRICE_CHANGED') {
+        // Load the current price and delivery charge; the customer confirms the new total
+        refetchAppSetting();
+        router.refresh();
+        toast.warning(answer.message, { duration: 10000 });
+        return;
+      }
       console.error(err);
-      const message = (err as { data?: { message?: string } })?.data?.message || '';
+      const message = answer?.message || '';
       toast.error(
         /insufficient stock/i.test(message)
           ? `এই পরিমাণ পণ্য এখন দেওয়া যাচ্ছে না। পরিমাণ কমিয়ে দেখুন অথবা কল করুন: ${shopPhone}`
@@ -388,6 +439,7 @@ export default function LandingOrderSection({
 
         <form
           onSubmit={handleSubmit}
+          onFocus={trackCheckoutStart}
           noValidate
           className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8"
         >

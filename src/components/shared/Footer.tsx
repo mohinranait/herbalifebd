@@ -136,7 +136,7 @@ const Footer = async () => {
                 </Link>
               </li>
               <li>
-                <Link href="/brands" className="hover:text-brand transition-colors">
+                <Link href="/#brands" className="hover:text-brand transition-colors">
                   আমাদের ব্র্যান্ডসমূহ
                 </Link>
               </li>

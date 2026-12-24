@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { IProduct } from '@/redux/service/products/type';
 import { IProductCommentItem } from '@/lib/storefront-data';
 import { computeEffectivePrice } from '@/lib/pricing';
 import { PRODUCT_IMG } from '@/lib/default-import';
+import { trackViewContent } from '@/lib/tracking';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
 import LandingHeader from './LandingHeader';
 import LandingHero from './LandingHero';
@@ -52,6 +53,21 @@ const scrollToOrder = () =>
 export default function LandingView({ product, initialComments }: LandingViewProps) {
   const { data: appSetting } = useGetAppSettingQuery();
   const price = getLandingPrice(product);
+
+  const tracking = appSetting?.tracking;
+  const trackedProductIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tracking || trackedProductIdRef.current === product.id) return;
+    trackedProductIdRef.current = product.id;
+    trackViewContent(tracking, {
+      id: product.id,
+      name: product.name,
+      price: price.finalPrice,
+      quantity: 1,
+      category: product.category?.name,
+      brand: product.brand?.name,
+    });
+  }, [tracking, product, price.finalPrice]);
 
   // Counted from the reviews shown below, so the two can never disagree
   const reviews = initialComments || [];

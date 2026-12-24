@@ -1,5 +1,6 @@
 import { db } from "@/prisma/db";
 import { normalizeCouponCode } from "@/lib/coupon";
+import { parseReportDate } from "@/lib/profit-report";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET() {
@@ -54,8 +55,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
-
     const created = await db.orm.public.Coupon.create({
       code,
       description: body.description ? String(body.description).trim() : null,
@@ -65,7 +64,8 @@ export async function POST(req: NextRequest) {
       maxDiscount: body.maxDiscount ? Number(body.maxDiscount) : null,
       usageLimit: body.usageLimit ? parseInt(body.usageLimit, 10) : null,
       usedCount: 0,
-      expiresAt: expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt : null,
+      // Valid until the end of that day in the shop's timezone
+      expiresAt: parseReportDate(body.expiresAt || null, true),
       isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
     });
 

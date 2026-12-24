@@ -1,7 +1,7 @@
 
 
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { ICartItem } from "../service/orders/type";
+import { ICartItem, ICurrentItemPrice } from "../service/orders/type";
 
 type TCartState = {
   carts: ICartItem[];
@@ -145,6 +145,18 @@ const cartSlice = createSlice({
       state.subtotal = calculateSubtotal(state.carts);
     },
 
+    /** The cart is kept in localStorage: brings its prices up to date with the shop. */
+    syncCartPrices: (state, action: PayloadAction<ICurrentItemPrice[]>) => {
+      for (const { productId, variationId, ...current } of action.payload) {
+        for (const item of state.carts) {
+          if (item.productId === productId && (item.variationId || null) === variationId) {
+            Object.assign(item, current);
+          }
+        }
+      }
+      state.subtotal = calculateSubtotal(state.carts);
+    },
+
     clearShoppingCarts: (state) => {
       state.carts = []
       state.totalItems = 0
@@ -154,5 +166,5 @@ const cartSlice = createSlice({
   },
 });
 
-export const { addToCart, removeToCart, toggleCartDroware, updateCartQuantity,clearShoppingCarts } = cartSlice.actions;
+export const { addToCart, removeToCart, toggleCartDroware, updateCartQuantity, syncCartPrices, clearShoppingCarts } = cartSlice.actions;
 export default cartSlice.reducer;

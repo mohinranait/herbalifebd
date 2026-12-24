@@ -155,6 +155,29 @@ export interface ICehckoutForm extends TCheckoutForm {
   items: ICartItem[];
   trackingCity?: string;
   eventSourceUrl?: string;
+  /** The total shown to the customer: the server refuses to charge more than this */
+  expectedTotal?: number;
+}
+
+/** What an ordered product costs right now */
+export interface ICurrentItemPrice {
+  productId: string;
+  variationId: string | null;
+  price: number;
+  salePrice: number;
+  freeShipping: boolean;
+  maxStock: number;
+  trackStock: boolean;
+}
+
+/** Answer to an order whose real total is higher than `expectedTotal` (HTTP 409) */
+export interface IPriceChangedResponse {
+  success: false;
+  code: "PRICE_CHANGED";
+  message: string;
+  items: ICurrentItemPrice[];
+  /** What the coupon of the order is worth at the current prices, when that is known */
+  couponDiscount?: number;
 }
 
 export interface IOrderSummary {

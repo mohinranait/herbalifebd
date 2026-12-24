@@ -1,5 +1,6 @@
 import { db } from "@/prisma/db";
 import { normalizeCouponCode } from "@/lib/coupon";
+import { parseReportDate } from "@/lib/profit-report";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(
@@ -47,15 +48,9 @@ export async function PATCH(
       );
     }
 
-    let expiresAt = existing.expiresAt;
-    if (body.expiresAt !== undefined) {
-      if (!body.expiresAt) {
-        expiresAt = null;
-      } else {
-        const parsed = new Date(body.expiresAt);
-        expiresAt = !Number.isNaN(parsed.getTime()) ? parsed : null;
-      }
-    }
+    // Valid until the end of that day in the shop's timezone
+    const expiresAt =
+      body.expiresAt !== undefined ? parseReportDate(body.expiresAt || null, true) : existing.expiresAt;
 
     await db.orm.public.Coupon.where({ id }).update({
       code: nextCode,

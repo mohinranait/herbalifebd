@@ -1,7 +1,7 @@
 "use client";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { useState } from "react";
+import { SetStateAction, useCallback, useState } from "react";
 
 import { DataTable } from "@/components/ui/data-table/Table";
 
@@ -15,6 +15,12 @@ const AllRequestQuotes = () => {
   const [isParams, setIsParams] = useState('')
 
   const [pagination, setPagination] = useState({ page: 1, limit: 15 })
+
+  // A new search starts at page 1: the old page may not exist in its results
+  const handleFilterChange = useCallback((params: SetStateAction<string>) => {
+    setIsParams(params);
+    setPagination((prev) => ({ ...prev, page: 1 }));
+  }, []);
 
 
 
@@ -45,7 +51,7 @@ const AllRequestQuotes = () => {
       </div>
 
 
-      <Filters setParams={setIsParams} />
+      <Filters setParams={handleFilterChange} />
 
     
 

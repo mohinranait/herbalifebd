@@ -145,7 +145,7 @@ const NavigationMenus = () => {
           
         
            <Link
-            href="/brands"
+            href="/#brands"
             className="text-secondary font-medium hover:opacity-80 transition"
           >
             All Brands

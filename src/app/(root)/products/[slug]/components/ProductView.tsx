@@ -498,7 +498,7 @@ const ProductView = ({ product }: Props) => {
         <ImageGallary
           product={product}
           images={images}
-          stock={stock}
+          isOutOfStock={isOutOfStock}
           videoOpen={playingVideo === 'gallery'}
           onOpenVideo={() => setPlayingVideo('gallery')}
           onCloseVideo={showGalleryImages}

@@ -1,6 +1,7 @@
 import { db } from "@/prisma/db";
 import { formatOrderForUI } from "@/lib/order-utils";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
+import { buildProfitReport } from "@/lib/profit-report";
 import { acc, fn } from "@prisma/orm-mongo/query-builder";
 import { MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { NextResponse } from "next/server";
@@ -37,6 +38,9 @@ export async function GET() {
     );
     const startOfMonth = new Date(
       Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth(), 1, 0, 0, 0, 0) - BD_OFFSET_MS
+    );
+    const endOfMonth = new Date(
+      Date.UTC(bdNow.getUTCFullYear(), bdNow.getUTCMonth() + 1, 1, 0, 0, 0, 0) - BD_OFFSET_MS - 1
     );
     const runtime = await db.runtime();
 
@@ -119,6 +123,7 @@ export async function GET() {
       lowStockDocs,
       customerRows,
       expenseRows,
+      monthProfit,
     ] = await Promise.all([
       runtime.query(orderStatsPlan),
       db.orm.public.Order
@@ -144,6 +149,8 @@ export async function GET() {
         .all(),
       Promise.resolve(runtime.query(customerStatsPlan)).catch(() => []),
       Promise.resolve(runtime.query(expenseStatsPlan)).catch(() => []),
+      // The same calculation as the Profit & Loss page this number links to
+      buildProfitReport(startOfMonth, endOfMonth),
     ]);
 
     // Sales & Order Metrics (aggregated on MongoDB)
@@ -242,9 +249,6 @@ export async function GET() {
     const totalExpenses = Number(expenseSummary.total) || 0;
     const thisMonthExpenses = Number(expenseSummary.thisMonth) || 0;
 
-    // Estimated profit this month
-    const estimatedNetProfit = Math.round(thisMonthSales - thisMonthExpenses);
-
     // Recent 6 Orders
     const recentOrders = recentOrderDocs.map(formatOrderForUI);
 
@@ -279,7 +283,7 @@ export async function GET() {
           thisMonth: Math.round(thisMonthExpenses * 100) / 100,
         },
         profit: {
-          estimatedNet: estimatedNetProfit,
+          estimatedNet: monthProfit.summary.netProfit,
         },
         topSellingProducts: topProducts,
         recentOrders,

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeFile } from "fs/promises";
+import { randomUUID } from "crypto";
+import { unlink, writeFile } from "fs/promises";
 import path from "path";
 import os from "os";
 
 import { v2 as cloudinary } from "cloudinary";
-import { nanoid } from "nanoid";
 import { applyCloudinaryConfig } from "@/lib/loudinary";
 import { db } from "@/prisma/db";
 import { getAuthUser } from "@/lib/authUser";
@@ -24,14 +24,18 @@ export async function POST(request: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = new Uint8Array(bytes);
 
-    const tempFilePath = path.join(os.tmpdir(), `${nanoid()}_${file.name}`);
-    await writeFile(tempFilePath, buffer);
-
     await applyCloudinaryConfig();
 
-    const result = await cloudinary.uploader.upload(tempFilePath, {
-      folder: "celi-app",
-    });
+    const tempFilePath = path.join(os.tmpdir(), `${randomUUID()}${path.extname(file.name)}`);
+    let result;
+    try {
+      await writeFile(tempFilePath, buffer);
+      result = await cloudinary.uploader.upload(tempFilePath, {
+        folder: "celi-app",
+      });
+    } finally {
+      await unlink(tempFilePath).catch(() => {});
+    }
 
     const { format, width, height, bytes: iBytes, secure_url, public_id } = result;
 

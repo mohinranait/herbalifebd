@@ -25,7 +25,7 @@ import { YouTubeFrame } from "@/components/shared/YouTubePlayer";
 type Props = {
   product: IProduct;
   images: string[];
-  stock: number;
+  isOutOfStock: boolean;
   videoOpen: boolean;
   onOpenVideo: () => void;
   onCloseVideo: () => void;
@@ -34,7 +34,7 @@ type Props = {
 const ImageGallery = ({
   product,
   images,
-  stock,
+  isOutOfStock,
   videoOpen,
   onOpenVideo,
   onCloseVideo,
@@ -153,7 +153,7 @@ const ImageGallery = ({
         {/* MAIN LARGE PREVIEW BOX                                            */}
         {/* ----------------------------------------------------------------- */}
         <div className="relative bg-white border border-slate-200 rounded-xl overflow-hidden aspect-square flex items-center justify-center p-2 group w-full">
-          {stock === 0 && (
+          {isOutOfStock && (
             <div className="absolute top-3 right-3 z-30">
               <span className="px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] font-bold uppercase tracking-wider">
                 স্টক আউট

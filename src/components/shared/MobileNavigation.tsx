@@ -2,19 +2,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShoppingBag, ShoppingCart } from "lucide-react";
+import { Home, ShoppingBag, ShoppingCart, User } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAppSelector } from "@/hooks/hooks";
+import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
+import { toggleCartDroware } from "@/redux/features/cartSlice";
+import { setLoginModalOpen } from "@/redux/features/uiSlice";
 import WhatsAppIcon from "../svg/WhatsApp";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import { formatWhatsappNumber } from "./WhatsAppButton";
 
-
+const itemClass = (isActive: boolean) =>
+  cn(
+    "flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl transition-all active:scale-95",
+    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+  );
 
 export default function BottomNav() {
   const {totalItems} = useAppSelector(state => state.cart)
+  const {user} = useAppSelector(state => state.auth)
+  const dispatch = useAppDispatch();
   const {data:appSetting} = useGetAppSettingQuery()
   const pathname = usePathname();
+  const isCartPage = pathname === "/cart";
+  const isAccountPage = pathname.startsWith("/dashboard");
 
   const navItems = [
   {
@@ -32,13 +42,6 @@ export default function BottomNav() {
     label: "WhatsApp",
     icon: WhatsAppIcon,
   },
-  {
-    href: "/cart",
-    label: "Cart",
-    icon: ShoppingCart,
-    badge: true,
-  },
- 
 ];
 
   return (
@@ -52,29 +55,52 @@ export default function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={cn(
-                "flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl transition-all active:scale-95",
-                isActive
-                  ? "text-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
+              className={itemClass(isActive)}
             >
-              <div className="relative">
-                <Icon
-                  size={24}
-                  strokeWidth={isActive ? 2.5 : 2}
-                  className="transition-all"
-                />
-                {item.badge && (
-                  <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 text-[10px] font-medium text-white flex items-center justify-center">
-                    {totalItems}
-                  </span>
-                )}
-              </div>
+              <Icon
+                size={24}
+                strokeWidth={isActive ? 2.5 : 2}
+                className="transition-all"
+              />
               <span className="text-[10px] font-medium">{item.label}</span>
             </Link>
           );
         })}
+
+        {/* Opens the cart drawer, which has the link to the cart page */}
+        <button
+          type="button"
+          onClick={() => dispatch(toggleCartDroware())}
+          className={cn(itemClass(isCartPage), "cursor-pointer")}
+        >
+          <div className="relative">
+            <ShoppingCart size={24} strokeWidth={isCartPage ? 2.5 : 2} />
+            <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 text-[10px] font-medium text-white flex items-center justify-center">
+              {totalItems}
+            </span>
+          </div>
+          <span className="text-[10px] font-medium">Cart</span>
+        </button>
+
+        {/* On mobile the account button is here instead of in the header */}
+        {user?.id ? (
+          <Link
+            href={user.role === "Admin" ? "/admin" : "/dashboard"}
+            className={itemClass(isAccountPage)}
+          >
+            <User size={24} strokeWidth={isAccountPage ? 2.5 : 2} />
+            <span className="text-[10px] font-medium">Profile</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => dispatch(setLoginModalOpen({ isOpen: true }))}
+            className={cn(itemClass(false), "cursor-pointer")}
+          >
+            <User size={24} strokeWidth={2} />
+            <span className="text-[10px] font-medium">Login</span>
+          </button>
+        )}
       </nav>
     </div>
   );

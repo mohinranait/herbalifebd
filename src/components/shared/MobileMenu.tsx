@@ -19,6 +19,7 @@ import {
   ChevronRight,
   PhoneCall,
   Grid,
+  Heart,
 } from "lucide-react";
 import {
   Sheet,
@@ -51,6 +52,13 @@ export function MobileMenu() {
 
   const close = () => setOpen(false);
 
+  const handleNavClick = (href: string) => {
+    close();
+    // Next.js does not scroll again when the URL already ends with this #section
+    const sectionId = href.split("#")[1];
+    if (sectionId) document.getElementById(sectionId)?.scrollIntoView();
+  };
+
   const handleOpenLogin = () => {
     close();
     dispatch(setLoginModalOpen({ isOpen: true }));
@@ -77,7 +85,7 @@ export function MobileMenu() {
       badgeColor: "bg-brand text-brand-foreground",
     },
     {
-      href: "/brands",
+      href: "/#brands",
       label: "ব্র্যান্ড সমূহ",
       icon: Dices,
       badge: null,
@@ -108,6 +116,9 @@ export function MobileMenu() {
       label: "আমার অর্ডার সমূহ",
       icon: Package,
     },
+    ...(appSetting?.features?.wishlist !== false
+      ? [{ href: "/wishlist", label: "উইশলিস্ট", icon: Heart }]
+      : []),
     {
       href: "/faqs",
       label: "সচরাচর প্রশ্ন (FAQs)",
@@ -239,7 +250,7 @@ export function MobileMenu() {
                         <Link
                           key={item.href}
                           href={item.href}
-                          onClick={close}
+                          onClick={() => handleNavClick(item.href)}
                           className="flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-brand-light active:bg-brand-light text-slate-700 hover:text-brand transition-colors group"
                         >
                           <div className="flex items-center gap-3">

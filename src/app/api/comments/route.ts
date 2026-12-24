@@ -1,4 +1,4 @@
-import { getAuthUser } from "@/lib/authUser";
+import { getAuthUser, getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
 import { db } from "@/prisma/db";
 import { normalizeRating, recalculateProductRating } from "@/lib/comment-utils";
 import { NextRequest, NextResponse } from "next/server";
@@ -13,11 +13,17 @@ export async function GET(req: NextRequest) {
     const star = searchParams.get("rating");
     const productId = searchParams.get("productId");
     const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "10", 10);
+    const requestedLimit = parseInt(searchParams.get("limit") || "10", 10);
+
+    // The admin list shows phone numbers and reviews waiting for approval; a visitor gets neither
+    const isAdmin = isAdminUser(await getOptionalAuthUser());
+    const limit = isAdmin ? requestedLimit : Math.min(100, Math.max(1, requestedLimit || 10));
 
     let collection = db.orm.public.Comment;
 
-    if (status !== null && status !== undefined) {
+    if (!isAdmin) {
+      collection = collection.where({ isApproved: true });
+    } else if (status !== null && status !== undefined) {
       collection = collection.where({ isApproved: status === "true" });
     }
     if (isFeature !== null && isFeature !== undefined) {
@@ -37,7 +43,7 @@ export async function GET(req: NextRequest) {
 
     const comments = await collection
       .include("product", (p: any) => p.select("id", "name", "slug", "thumbnail"))
-      .include("user", (u: any) => u.select("id", "name", "phone"))
+      .include("user", (u: any) => (isAdmin ? u.select("id", "name", "phone") : u.select("id", "name")))
       .orderBy((c: any) => c.createdAt.desc())
       .offset((page - 1) * limit)
       .limit(limit)

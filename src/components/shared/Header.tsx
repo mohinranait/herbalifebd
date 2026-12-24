@@ -67,9 +67,10 @@ export default function Header() {
       <header className="sticky top-0 z-50 w-full bg-white border-b border-slate-200 shadow-2xs">
         <div className="container mx-auto px-3 sm:px-4 py-2.5 md:py-3">
           <div className="flex items-center justify-between gap-2 sm:gap-4 md:gap-6">
-            {/* Mobile: Hamburger & Logo */}
-            <div className="flex items-center gap-2 sm:gap-3 md:hidden min-w-0">
-              <MobileMenu />
+            {/* Mobile: hamburger left, logo in the middle, search right. The first and the
+                last are equally wide, so the logo stays centered. */}
+            <MobileMenu />
+            <div className="flex md:hidden min-w-0">
               <HeaderLogo />
             </div>
 
@@ -141,14 +142,14 @@ export default function Header() {
                 )}
               </button>
 
-              {/* User Account / Login */}
+              {/* On mobile account and cart are in the bottom navigation, the wishlist in the menu */}
               {user?.id ? (
                 <button
                   type="button"
                   onClick={() =>
                     router.push(user?.role === "Admin" ? "/admin" : "/dashboard")
                   }
-                  className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 uppercase text-sm font-bold rounded-full border border-slate-200 hover:border-brand hover:bg-brand-light hover:text-brand text-slate-700 transition-colors cursor-pointer shadow-2xs active:scale-95"
+                  className="hidden md:flex items-center justify-center w-11 h-11 uppercase text-sm font-bold rounded-full border border-slate-200 hover:border-brand hover:bg-brand-light hover:text-brand text-slate-700 transition-colors cursor-pointer shadow-2xs active:scale-95"
                 >
                   {user?.name?.[0]?.toUpperCase()}
                 </button>
@@ -157,7 +158,7 @@ export default function Header() {
                   type="button"
                   onClick={() => dispatch(setLoginModalOpen({ isOpen: true }))}
                   aria-label="লগইন করুন"
-                  className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-slate-200 hover:border-brand hover:text-brand hover:bg-brand-light text-slate-700 transition-colors cursor-pointer shadow-2xs active:scale-95"
+                  className="hidden md:flex items-center justify-center w-11 h-11 rounded-full border border-slate-200 hover:border-brand hover:text-brand hover:bg-brand-light text-slate-700 transition-colors cursor-pointer shadow-2xs active:scale-95"
                 >
                   <User className="w-4.5 h-4.5 text-slate-600" />
                 </button>
@@ -168,7 +169,7 @@ export default function Header() {
                 <Link
                   href="/wishlist"
                   aria-label="উইশলিস্ট"
-                  className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-full border border-slate-200 hover:border-rose-400 hover:text-rose-500 hover:bg-rose-50 text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs active:scale-95"
+                  className="relative h-11 w-11 rounded-full border border-slate-200 hover:border-rose-400 hover:text-rose-500 hover:bg-rose-50 text-slate-700 hidden md:flex items-center justify-center transition-colors cursor-pointer shadow-2xs active:scale-95"
                 >
                   <Heart className="h-4.5 w-4.5" />
                   {wishlistItems.length > 0 && (
@@ -184,7 +185,7 @@ export default function Header() {
                 type="button"
                 onClick={() => dispatch(toggleCartDroware())}
                 aria-label="শপিং ব্যাগ"
-                className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-full border border-slate-200 hover:border-brand hover:text-brand hover:bg-brand-light text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs active:scale-95"
+                className="relative h-11 w-11 rounded-full border border-slate-200 hover:border-brand hover:text-brand hover:bg-brand-light text-slate-700 hidden md:flex items-center justify-center transition-colors cursor-pointer shadow-2xs active:scale-95"
               >
                 <ShoppingBag className="h-4.5 w-4.5" />
                 {totalItems > 0 && (

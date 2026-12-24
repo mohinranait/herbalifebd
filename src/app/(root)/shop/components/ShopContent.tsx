@@ -14,20 +14,17 @@ import ProductCard from "@/components/products/ProductCard";
 import { useGetBrandsByCategoryQuery, useGetProductsForFiltersQuery } from "@/redux/client/products";
 import { IProductFilterParams } from "@/redux/client/products/type";
 import { FilterSidebar } from "./Filter";
-
-const SORT_OPTIONS = [
-  { value: "default", label: "ফিচার্ড / জনপ্রিয়" },
-  { value: "price_asc", label: "মূল্য: কম থেকে বেশি" },
-  { value: "price_desc", label: "মূল্য: বেশি থেকে কম" },
-  { value: "rating", label: "টপ রেটেড" },
-  { value: "newest", label: "নতুন আগমন" },
-];
+import { SORT_OPTIONS, sortForType } from "../sort";
 
 export function ShopContent() {
   const searchParams = useSearchParams();
 
   const search = searchParams.get("search");
   const activeCat = searchParams.get("category") || "";
+  const type = searchParams.get("type") || "";
+  // The chosen brands live in the URL (comma separated ids), so a brand link opens filtered
+  const brandParam = searchParams.get("brand") || "";
+  const selectedBrands = useMemo(() => brandParam.split(",").filter(Boolean), [brandParam]);
   const { data: appSetting } = useGetAppSettingQuery();
   const lastTrackedSearchRef = useRef<string | null>(null);
 
@@ -39,12 +36,26 @@ export function ShopContent() {
     trackSearch(appSetting.tracking, clean);
   }, [search, appSetting?.tracking]);
 
-  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [minPrice, setMinPrice] = useState(0);
   const [maxPrice, setMaxPrice] = useState(0);
   const [activeRating, setActiveRating] = useState(0);
-  const [sort, setSort] = useState("default");
+  const [sort, setSort] = useState(() => sortForType(type));
   const [page, setPage] = useState(1);
+
+  // The header search, the category menu and the brand filter change the URL while this page stays open:
+  // a new list starts at page 1 again. Done while rendering, so the old page number
+  // is never requested for the new list.
+  const [shownUrl, setShownUrl] = useState({ search, activeCat, type, brandParam });
+  if (
+    shownUrl.search !== search ||
+    shownUrl.activeCat !== activeCat ||
+    shownUrl.type !== type ||
+    shownUrl.brandParam !== brandParam
+  ) {
+    setShownUrl({ search, activeCat, type, brandParam });
+    setPage(1);
+    if (shownUrl.type !== type) setSort(sortForType(type));
+  }
 
   const { data: catData } = useGetCategoriesQuery("status=true&isDelete=false");
   const categories = catData?.data || [];
@@ -58,12 +69,12 @@ export function ShopContent() {
     const p: IProductFilterParams = { sort, page, limit: 20 };
     if (activeCat) p.category = activeCat;
     if (search) p.search = search;
-    if (selectedBrands.length) p.brand = selectedBrands.join(",");
+    if (brandParam) p.brand = brandParam;
     if (minPrice > 0) p.minPrice = minPrice;
     if (maxPrice > 0) p.maxPrice = maxPrice;
     if (activeRating > 0) p.minRating = activeRating;
     return p;
-  }, [activeCat, selectedBrands, minPrice, maxPrice, activeRating, sort, page, search]);
+  }, [activeCat, brandParam, minPrice, maxPrice, activeRating, sort, page, search]);
 
   const { data: productData, isLoading } = useGetProductsForFiltersQuery(queryParams);
   const products = productData?.data || [];
@@ -71,9 +82,17 @@ export function ShopContent() {
 
   // Every filter change starts again at page 1: the old page may not exist any more
   const toggleBrand = (id: string) => {
-    setSelectedBrands((prev) =>
-      prev.includes(id) ? prev.filter((b) => b !== id) : [...prev, id]
-    );
+    const next = selectedBrands.includes(id)
+      ? selectedBrands.filter((b) => b !== id)
+      : [...selectedBrands, id];
+    const params = new URLSearchParams(searchParams.toString());
+    if (next.length) {
+      params.set("brand", next.join(","));
+    } else {
+      params.delete("brand");
+    }
+    // Updates useSearchParams without asking the server for the page again
+    window.history.replaceState(null, "", `/shop?${params.toString()}`);
     setPage(1);
   };
 
@@ -95,16 +114,17 @@ export function ShopContent() {
     } else {
       params.delete("category");
     }
+    params.delete("brand");
     router.push(`/shop?${params.toString()}`);
-    setSelectedBrands([]);
     setPage(1);
   };
 
   const clearAll = () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("category");
+    params.delete("type");
+    params.delete("brand");
     router.push(`/shop?${params.toString()}`);
-    setSelectedBrands([]);
     setMinPrice(0);
     setMaxPrice(0);
     setActiveRating(0);
@@ -152,8 +172,9 @@ export function ShopContent() {
   const activeTags = [
     activeCat && { label: activeCatName, clear: () => handleCatChange("") },
     ...selectedBrands.map((id) => {
+      // The list only has brands with products here: any other one must still be removable
       const b = brands.find((br) => br.id === id);
-      return b ? { label: b.name, clear: () => toggleBrand(id) } : null;
+      return brandData ? { label: b?.name || "ব্র্যান্ড", clear: () => toggleBrand(id) } : null;
     }).filter(Boolean),
     (minPrice > 0 || maxPrice > 0) && {
       label:

@@ -5,10 +5,12 @@ import { MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { formatOrderForUI } from "@/lib/order-utils";
 import { toCustomerOrder } from "@/lib/private-fields";
 import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
-import { CouponRecord, evaluateCoupon, normalizeCouponCode } from "@/lib/coupon";
+import { COUPON_LIMIT_MESSAGE, CouponRecord, evaluateCoupon, normalizeCouponCode } from "@/lib/coupon";
+import { claimCouponUse, releaseCouponUse } from "@/lib/coupon-usage";
+import { deductOrderStock } from "@/lib/order-stock";
 import { computeEffectivePrice } from "@/lib/pricing";
 import { trackServerEvent } from "@/lib/server-tracking";
-import { IOrderSummary } from "@/redux/service/orders/type";
+import { ICurrentItemPrice, IOrderSummary, IPriceChangedResponse } from "@/redux/service/orders/type";
 
 /* -------------------------------------------------------------------------- */
 /*                                    TYPES                                   */
@@ -89,7 +91,30 @@ type CreateOrderRequestBody = {
     code?: string;
     discountAmount?: number;
   };
+  /** The total the customer saw when they confirmed the order */
+  expectedTotal?: number;
 };
+
+/** The order would cost more than the customer was shown (prices kept in the cart are old). */
+class PriceChangedError extends Error {
+  constructor(
+    readonly items: ICurrentItemPrice[],
+    readonly couponDiscount?: number
+  ) {
+    super("পণ্যের দাম, ছাড় বা ডেলিভারি চার্জ পরিবর্তন হয়েছে। নতুন মোট দেখে আবার অর্ডার কনফার্ম করুন।");
+  }
+}
+
+const currentPrices = (prepared: PreparedItem[]): ICurrentItemPrice[] =>
+  prepared.map(({ product, variation, row }) => ({
+    productId: String(product.id),
+    variationId: variation ? String(variation.id) : null,
+    price: Number(row.price),
+    salePrice: Number(row.salePrice),
+    freeShipping: Boolean(product.isFreeShipping),
+    maxStock: (variation ? variation.stock : product.stock) ?? 0,
+    trackStock: product.trackStock !== false,
+  }));
 
 type ShippingZone = { fee: number | string };
 
@@ -279,6 +304,9 @@ export async function POST(req: Request) {
           shippingCharge = requestedFee;
         } else if (isAdmin && Number.isFinite(requestedFee) && requestedFee >= 0) {
           shippingCharge = requestedFee;
+        } else if (typeof body.expectedTotal === "number") {
+          // The customer saw a delivery charge that is no longer offered
+          throw new PriceChangedError(currentPrices(prepared));
         } else {
           throw new Error("Please select a delivery area");
         }
@@ -316,6 +344,12 @@ export async function POST(req: Request) {
 
     const total = Math.max(0, subtotal - couponDiscount + shippingCharge);
 
+    // Never charge more than the customer agreed to
+    const { expectedTotal } = body;
+    if (typeof expectedTotal === "number" && total - expectedTotal > 0.01) {
+      throw new PriceChangedError(currentPrices(prepared), couponDiscount);
+    }
+
     let invoiceNumber = "";
     for (let attempt = 0; attempt < 5; attempt++) {
       const stamp = Date.now().toString(36).toUpperCase();
@@ -330,28 +364,23 @@ export async function POST(req: Request) {
     /*                  STEP 2: REDUCE STOCK, THEN CREATE ORDER               */
     /* ---------------------------------------------------------------------- */
 
-    for (const { product, variation, quantity } of prepared) {
-      const trackStock = product.trackStock !== false;
-      if (variation && trackStock) {
-        const freshVariation = (await db.orm.public.ProductVariation.first({
-          id: variation.id,
-        })) as ProductVariationRecord | null;
-        await db.orm.public.ProductVariation.where({ id: variation.id }).update({
-          stock: Math.max(0, (freshVariation?.stock || 0) - quantity),
-        });
-      }
-
-      const freshProduct = (await db.orm.public.Product.first({
-        id: product.id,
-      })) as (ProductRecord & { totalSold?: number }) | null;
-      await db.orm.public.Product.where({ id: product.id }).update({
-        ...(trackStock ? { stock: Math.max(0, (freshProduct?.stock || 0) - quantity) } : {}),
-        totalSold: (freshProduct?.totalSold || 0) + quantity,
-      });
-    }
+    // Throws when another order took the last piece since step 1
+    const releaseStock = await deductOrderStock(
+      prepared.map(({ product, variation, quantity }) => ({
+        productId: product.id,
+        variationId: variation?.id,
+        quantity,
+      }))
+    );
 
     let createdOrder: { id: string } | null = null;
+    let couponClaimed = false;
     try {
+      if (appliedCoupon) {
+        couponClaimed = await claimCouponUse(appliedCoupon);
+        if (!couponClaimed) throw new Error(COUPON_LIMIT_MESSAGE);
+      }
+
       createdOrder = (await db.orm.public.Order.create({
         invoiceNumber,
         trackingNumber,
@@ -383,31 +412,16 @@ export async function POST(req: Request) {
           orderId: createdOrder.id,
         });
       }
-
-      if (appliedCoupon) {
-        await db.orm.public.Coupon.where({ id: appliedCoupon.id }).update({
-          usedCount: (Number(appliedCoupon.usedCount) || 0) + 1,
-        });
-      }
     } catch (orderCreationError) {
-      for (const { product, variation, quantity } of prepared) {
-        const trackStock = product.trackStock !== false;
-        if (variation && trackStock) {
-          const freshVariation = (await db.orm.public.ProductVariation.first({
-            id: variation.id,
-          })) as ProductVariationRecord | null;
-          await db.orm.public.ProductVariation.where({ id: variation.id }).update({
-            stock: (freshVariation?.stock || 0) + quantity,
-          });
-        }
-        const freshProduct = (await db.orm.public.Product.first({
-          id: product.id,
-        })) as (ProductRecord & { totalSold?: number }) | null;
-        await db.orm.public.Product.where({ id: product.id }).update({
-          ...(trackStock ? { stock: (freshProduct?.stock || 0) + quantity } : {}),
-          totalSold: Math.max(0, (freshProduct?.totalSold || 0) - quantity),
-        });
-      }
+      // Leave nothing half-made behind. The steps are independent: one failing must not stop the others.
+      const orderId = createdOrder?.id;
+      const couponId = couponClaimed ? appliedCoupon?.id : undefined;
+      await Promise.allSettled([
+        releaseStock(),
+        couponId ? releaseCouponUse(couponId) : null,
+        orderId ? db.orm.public.OrderItem.where({ orderId }).deleteAndCount() : null,
+        orderId ? db.orm.public.Order.where({ id: orderId }).delete() : null,
+      ]);
       throw orderCreationError;
     }
 
@@ -462,6 +476,17 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error: unknown) {
+    if (error instanceof PriceChangedError) {
+      const answer: IPriceChangedResponse = {
+        success: false,
+        code: "PRICE_CHANGED",
+        message: error.message,
+        items: error.items,
+        couponDiscount: error.couponDiscount,
+      };
+      return NextResponse.json(answer, { status: 409 });
+    }
+
     const err = error instanceof Error ? error : new Error(String(error));
     console.error("Order creation error:", err);
     return NextResponse.json(
