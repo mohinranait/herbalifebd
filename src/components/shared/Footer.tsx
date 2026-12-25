@@ -21,7 +21,7 @@ const InstagramIcon = () => (
   </svg>
 );
 
-const Footer = async () => {
+const Footer = async ({ hasBrands = false }: { hasBrands?: boolean }) => {
   const appSetting = await getAppSetting();
 
   const {
@@ -136,11 +136,13 @@ const Footer = async () => {
                   হট অফার
                 </Link>
               </li>
-              <li>
-                <Link href="/#brands" className="hover:text-brand transition-colors">
-                  আমাদের ব্র্যান্ডসমূহ
-                </Link>
-              </li>
+              {hasBrands && (
+                <li>
+                  <Link href="/#brands" className="hover:text-brand transition-colors">
+                    আমাদের ব্র্যান্ডসমূহ
+                  </Link>
+                </li>
+              )}
             </ul>
           </div>
 

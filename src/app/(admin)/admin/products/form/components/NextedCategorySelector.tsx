@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { ChevronRight, Folder, FolderOpen, Check, Search, X } from "lucide-react";
+import { ChevronRight, Folder, FolderOpen, Check, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,8 @@ type Props = {
   categories: ICategory[];
   value: string;
   onChange: (categoryId: string) => void;
+  /** Asks for a new category with this name, after a search that found nothing. */
+  onCreate: (name: string) => void;
   error?: string;
 };
 
@@ -32,6 +34,7 @@ export default function NestedCategorySelector({
   categories,
   value,
   onChange,
+  onCreate,
   error,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -67,14 +70,10 @@ export default function NestedCategorySelector({
 
     categories.forEach((cat) => {
       const node = map.get(cat.id)!;
-      if (!cat.parentId) {
-        roots.push(node);
-      } else {
-        const parent = map.get(cat.parentId);
-        if (parent) {
-          parent.children!.push(node);
-        }
-      }
+      // The parent is not in the list when it is turned off: like in the shop, its child is then a root
+      const parent = cat.parentId ? map.get(cat.parentId) : undefined;
+      if (parent) parent.children!.push(node);
+      else roots.push(node);
     });
 
     return roots;
@@ -243,8 +242,20 @@ export default function NestedCategorySelector({
                   ))}
                 </div>
               ) : (
-                <div className="p-8 text-center text-xs text-slate-400">
-                  No categories found matching your query
+                <div className="p-8 text-center text-xs text-slate-400 space-y-3">
+                  <p>No categories found matching your query</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      onCreate(searchQuery.trim());
+                      handleClose();
+                    }}
+                    className="h-8 text-xs rounded-md gap-1.5 max-w-full"
+                  >
+                    <Plus size={13} />
+                    <span className="truncate">Create &ldquo;{searchQuery.trim()}&rdquo;</span>
+                  </Button>
                 </div>
               )}
             </ScrollArea>

@@ -1,7 +1,7 @@
 
 import { TCategoryFormData } from "@/components/validations/categories";
 import { baseApi } from "..";
-import { ICategory, ICategoryListResponse } from "./type";
+import { ICategory, ICategoryListResponse, ICategoryResponse } from "./type";
 import { ISoftDelete } from "@/types/common.type";
 
 export const categoryApi = baseApi.injectEndpoints({
@@ -11,7 +11,7 @@ export const categoryApi = baseApi.injectEndpoints({
       providesTags: ['category'],
     }),
 
-    createCategory: builder.mutation<ICategory, TCategoryFormData | any>({
+    createCategory: builder.mutation<ICategoryResponse, TCategoryFormData | any>({
       query: (payload) => ({
         url: '/admin/categories',
         method: 'POST',

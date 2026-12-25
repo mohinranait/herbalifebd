@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { GlobalModal } from "@/components/shared/GlobalModal";
+import AlreadyExistsNotice from "@/components/shared/AlreadyExistsNotice";
 import { useCreateBrandMutation, useUpdateBrandMutation } from "@/redux/service/brand";
 import { brandSchema, TBrandInput } from "@/components/validations/brands";
 import { toast } from "sonner";
@@ -23,11 +24,14 @@ type Props = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   previousData?: IBrand;
+  /** Gets the new brand, or the existing one that was chosen in its place. */
+  onCreated?: (brand: IBrand) => void;
 }
 export default function BrandForm({
   isOpen,
   setIsOpen,
-  previousData
+  previousData,
+  onCreated
 }: Props) {
 
   const [mediaOpen, setMediaOpen] = useState(false);
@@ -35,6 +39,7 @@ export default function BrandForm({
 
   const [createBrand, { isLoading: createLoading }] = useCreateBrandMutation();
   const [updateBrand, { isLoading: updateLoading }] = useUpdateBrandMutation()
+  const [existing, setExisting] = useState<IBrand | null>(null);
 
   const form = useForm<TBrandInput>({
     resolver: zodResolver(brandSchema),
@@ -45,6 +50,7 @@ export default function BrandForm({
   const name = form.watch("name");
   const logo = form.watch('logo')
   const banner = form.watch('banner')
+  const slug = form.watch('slug')
 
   //  auto slug (fixed with useEffect)
   useEffect(() => {
@@ -63,15 +69,34 @@ export default function BrandForm({
         await updateBrand({ payload: data, id: previousData?.id }).unwrap();
       } else {
 
-        await createBrand(data).unwrap();
+        const created = await createBrand(data).unwrap();
+        onCreated?.(created.data);
       }
 
       toast.success("Successfully");
       form.reset();
       setIsOpen(false);
     } catch (error) {
+      const taken = (error as { data?: { existing?: IBrand } })?.data?.existing;
+      if (taken && onCreated) {
+        setExisting(taken);
+        return;
+      }
       console.error("Failed to create brand:", error);
         handleErrors( error as ErrorResponse)
+    }
+  };
+
+  const chooseExisting = async (brand: IBrand) => {
+    try {
+      if (!brand.status || brand.isDelete) {
+        const { name, slug } = brand;
+        await updateBrand({ id: brand.id, payload: { name, slug, status: true, isDelete: false } }).unwrap();
+      }
+      onCreated?.({ ...brand, status: true, isDelete: false });
+      setIsOpen(false);
+    } catch (error) {
+      handleErrors(error as ErrorResponse);
     }
   };
 
@@ -132,6 +157,10 @@ export default function BrandForm({
         onSubmit={form.handleSubmit(onSubmit)}
         className="space-y-4"
       >
+        {existing && existing.slug === slug && (
+          <AlreadyExistsNotice existing={existing} isLoading={isDisable} onUse={() => chooseExisting(existing)} />
+        )}
+
         {/* Name */}
         <div className="space-y-1">
           <Label>Brand Name <span className="text-red-500">*</span> </Label>
@@ -167,7 +196,7 @@ export default function BrandForm({
               transition-all relative"
               >
                 <Image width={100} height={100} alt="Image" src={logo} />
-                <button className="text-[10px] w-5 h-5 rounded-full flex items-center justify-center border text-gray-500 absolute top-1 right-1"><X size={14} /></button>
+                <button type="button" onClick={() => form.setValue("logo", "")} aria-label="Remove logo" className="text-[10px] w-5 h-5 rounded-full flex items-center justify-center border text-gray-500 absolute top-1 right-1"><X size={14} /></button>
               </span>
             }
 
@@ -201,7 +230,7 @@ export default function BrandForm({
               transition-all relative"
               >
                 <Image width={100} height={100} alt="Image" src={banner} />
-                <button className="text-[10px] w-5 h-5 rounded-full flex items-center justify-center border text-gray-500 absolute top-1 right-1"><X size={14} /></button>
+                <button type="button" onClick={() => form.setValue("banner", "")} aria-label="Remove banner" className="text-[10px] w-5 h-5 rounded-full flex items-center justify-center border text-gray-500 absolute top-1 right-1"><X size={14} /></button>
               </span>
             }
 

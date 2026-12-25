@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { GlobalModal } from "@/components/shared/GlobalModal";
+import AlreadyExistsNotice from "@/components/shared/AlreadyExistsNotice";
 import { toast } from "sonner";
 import MediaModal from "../../media/components/MediaModal";
 import { FolderTree, Loader2, Plus, X, Image as ImageIcon } from "lucide-react";
@@ -36,6 +37,9 @@ type Props = {
   setIsOpen: (open: boolean) => void;
   previousData?: ICategory;
   defaultParentId?: string | null;
+  defaultName?: string;
+  /** Gets the new category, or the existing one that was chosen in its place. */
+  onCreated?: (category: ICategory) => void;
 };
 
 export default function CategoryForm({
@@ -43,6 +47,8 @@ export default function CategoryForm({
   setIsOpen,
   previousData,
   defaultParentId,
+  defaultName = "",
+  onCreated,
 }: Props) {
   const [mediaOpen, setMediaOpen] = useState(false);
   const [activeField, setActiveField] = useState<"thumbnail" | "banner" | null>(null);
@@ -52,6 +58,7 @@ export default function CategoryForm({
 
   const [createCategory, { isLoading: createLoading }] = useCreateCategoryMutation();
   const [updateCategory, { isLoading: updateLoading }] = useUpdateCategoryMutation();
+  const [existing, setExisting] = useState<ICategory | null>(null);
 
   const form = useForm<TCategoryFormData>({
     resolver: zodResolver(categorySchema),
@@ -71,6 +78,7 @@ export default function CategoryForm({
   const name = watch("name");
   const thumbnail = watch("thumbnail");
   const banner = watch("banner");
+  const slug = watch("slug");
 
   // Auto generate slug from name when creating
   useEffect(() => {
@@ -94,8 +102,8 @@ export default function CategoryForm({
       });
     } else {
       form.reset({
-        name: "",
-        slug: "",
+        name: defaultName,
+        slug: slugify(defaultName),
         parentId: defaultParentId || null,
         status: true,
         description: "",
@@ -104,7 +112,7 @@ export default function CategoryForm({
         priority: 0,
       });
     }
-  }, [previousData, defaultParentId, form]);
+  }, [previousData, defaultParentId, defaultName, form]);
 
   const onSubmit = async (formData: TCategoryFormData) => {
     try {
@@ -118,14 +126,32 @@ export default function CategoryForm({
         await updateCategory({ payload, id: previousData.id }).unwrap();
         toast.success("Category updated successfully!");
       } else {
-        await createCategory(payload).unwrap();
+        const created = await createCategory(payload).unwrap();
         toast.success("Category created successfully!");
+        onCreated?.(created.data);
       }
 
       form.reset();
       setIsOpen(false);
     } catch (error) {
+      const taken = (error as { data?: { existing?: ICategory } })?.data?.existing;
+      if (taken && onCreated) {
+        setExisting(taken);
+        return;
+      }
       console.error("Failed to save category:", error);
+      handleErrors(error as ErrorResponse);
+    }
+  };
+
+  const chooseExisting = async (category: ICategory) => {
+    try {
+      if (!category.status || category.isDelete) {
+        await updateCategory({ id: category.id, payload: { status: true, isDelete: false } }).unwrap();
+      }
+      onCreated?.({ ...category, status: true, isDelete: false });
+      setIsOpen(false);
+    } catch (error) {
       handleErrors(error as ErrorResponse);
     }
   };
@@ -171,6 +197,15 @@ export default function CategoryForm({
       }
     >
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-1">
+        {existing && existing.slug === slug && (
+          <AlreadyExistsNotice
+            existing={existing}
+            under={categories.find((cat) => cat.id === existing.parentId)?.name}
+            isLoading={isSubmitting}
+            onUse={() => chooseExisting(existing)}
+          />
+        )}
+
         {/* Name & Slug */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="space-y-1.5">
@@ -232,7 +267,7 @@ export default function CategoryForm({
                       .map((root) => (
                         <React.Fragment key={root.id}>
                           <SelectItem value={root.id} className="text-xs font-semibold">
-                            📁 {root.name}
+                            📁 {root.name}{!root.status && " (off)"}
                           </SelectItem>
                           {availableParents
                             .filter((sub) => sub.parentId === root.id)
@@ -242,7 +277,7 @@ export default function CategoryForm({
                                 value={sub.id}
                                 className="text-xs pl-6 text-slate-600"
                               >
-                                ↳ {sub.name}
+                                ↳ {sub.name}{!sub.status && " (off)"}
                               </SelectItem>
                             ))}
                         </React.Fragment>

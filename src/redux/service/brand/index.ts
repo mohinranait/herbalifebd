@@ -1,7 +1,7 @@
 
 import { TBrandInput } from "@/components/validations/brands";
 import {  baseApi } from "..";
-import { IBrand, IBrandResponse } from "./type";
+import { IBrand, IBrandResponse, ISingleBrandResponse } from "./type";
 import { ISoftDelete } from "@/types/common.type";
 
 export const brandApi = baseApi.injectEndpoints({
@@ -12,7 +12,7 @@ export const brandApi = baseApi.injectEndpoints({
     }),
 
 
-    createBrand: builder.mutation<IBrand, TBrandInput>({
+    createBrand: builder.mutation<ISingleBrandResponse, TBrandInput>({
       query: (newBrand) => ({
         url: '/admin/brands',
         method: 'POST',
@@ -22,7 +22,7 @@ export const brandApi = baseApi.injectEndpoints({
     }),
 
 
-    updateBrand: builder.mutation<IBrand, {id:string,payload:TBrandInput}>({
+    updateBrand: builder.mutation<IBrand, {id:string,payload:TBrandInput & { isDelete?: boolean }}>({
       query: ({ id, payload }) => ({
         url: `/admin/brands/${id}`,
         method: 'PATCH',

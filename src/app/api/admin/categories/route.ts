@@ -140,7 +140,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "Slug already exists",
+          message: `"${existing.name}" already has this slug${
+            existing.isDelete ? " (it is in the trash)" : existing.status ? "" : " (it is turned off)"
+          }`,
+          existing,
         },
         { status: 409 }
       );

@@ -9,8 +9,6 @@ import FeatureProducts from './components/FeatureProducts';
 import AllProducts from './components/AllProducts';
 import BrandsSection from './components/BrandsSection';
 import WhyChooseUs from './components/WhyChooseUs';
-import CompanyIntroduction from './components/CompanyIntroduction';
-import FaqSection from './components/FaqComponent';
 import { getAppSetting } from '@/lib/get-app-setting';
 import { Suspense } from 'react';
 import ProductsSkeleton from './components/ProductsSkeleton';
@@ -113,10 +111,8 @@ const HomePage = async () => {
       {/* 6. ব্র্যান্ড সমূহ Section */}
       <BrandsSection />
 
-      {/* 7. The texts of Admin → Site Content and Admin → FAQ */}
+      {/* 7. "Why choose us" of Admin → Site Content; the questions and the company have pages of their own */}
       {features?.whyChooseUs !== false && <Suspense><WhyChooseUs /></Suspense>}
-      {features?.aboutCompany !== false && <Suspense><CompanyIntroduction /></Suspense>}
-      {features?.faq !== false && <Suspense><FaqSection /></Suspense>}
     </div>
   );
 };

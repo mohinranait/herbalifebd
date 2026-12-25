@@ -38,7 +38,7 @@ import { PRODUCT_IMG } from "@/lib/default-import";
 import WhatsAppIcon from "../svg/WhatsApp";
 import { formatWhatsappNumber } from "./WhatsAppButton";
 
-export function MobileMenu() {
+export function MobileMenu({ hasBrands = false }: { hasBrands?: boolean }) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"menu" | "categories">("menu");
 
@@ -84,12 +84,7 @@ export function MobileMenu() {
       badge: "হট ডিল 🔥",
       badgeColor: "bg-brand text-brand-foreground",
     },
-    {
-      href: "/#brands",
-      label: "ব্র্যান্ড সমূহ",
-      icon: Dices,
-      badge: null,
-    },
+    ...(hasBrands ? [{ href: "/#brands", label: "ব্র্যান্ড সমূহ", icon: Dices, badge: null }] : []),
     {
       href: "/free-shipping",
       label: "ফ্রি শিপিং অফার",

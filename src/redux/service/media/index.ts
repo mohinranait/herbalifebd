@@ -1,6 +1,6 @@
 
 import {  baseApi } from "..";
-import { IMedia, IMediaListResponse } from "./type";
+import { IMediaListResponse, IMediaUploadResponse } from "./type";
 
 export const mediaApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -10,7 +10,7 @@ export const mediaApi = baseApi.injectEndpoints({
     }),
 
 
-    createMedia: builder.mutation<IMedia, FormData>({
+    createMedia: builder.mutation<IMediaUploadResponse, FormData>({
       query: (newBrand) => ({
         url: '/admin/media',
         method: 'POST',

@@ -14,7 +14,7 @@ import ThemeStyle from '@/components/shared/ThemeStyle'
 import TrackingScripts from '@/components/shared/TrackingScripts'
 import { BASE_URL } from '@/lib/envSecret'
 import { getAppSetting, getAppSettingForMeta } from '@/lib/get-app-setting'
-import { getCategoryList, safe } from '@/lib/storefront-data'
+import { getBrandList, getCategoryList, safe } from '@/lib/storefront-data'
 import QueryHydrator from '@/providers/QueryHydrator'
 import { Metadata } from 'next'
 import React, { Suspense } from 'react'
@@ -87,10 +87,13 @@ type Props = {
 const MyRootLayout = async ({ children }: Props) => {
   // Loaded once on the server (cached) and handed to the header, logo, marquee,
   // mobile menu, floating buttons... so none of them fetches after the page loads.
-  const [settings, categories] = await Promise.all([
+  const [settings, categories, brands] = await Promise.all([
     getAppSetting(),
     safe(getCategoryList(), null),
+    safe(getBrandList(30), null),
   ]);
+  // The links to the brands on the home page: only while there are some
+  const hasBrands = Boolean(brands?.data?.length);
 
   return (
     <main className='min-h-screen bg-background'>
@@ -104,10 +107,10 @@ const MyRootLayout = async ({ children }: Props) => {
           { endpointName: 'getCategories', arg: 'status=true&isDelete=false', value: categories },
         ]}
       />
-      <Header />
+      <Header hasBrands={hasBrands} />
       {/* <EcommerceHeader /> */}
       {children}
-      <Footer />
+      <Footer hasBrands={hasBrands} />
       <BottomNav />
       <EcommerceCartDrawer />
       <ScrollToTop />

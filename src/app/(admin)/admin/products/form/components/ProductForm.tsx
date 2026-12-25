@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -41,7 +40,6 @@ import {
   Globe,
   Tag,
   Truck,
-  Star,
   Check,
 } from "lucide-react";
 
@@ -57,6 +55,11 @@ import { useGetAttributesQuery } from "@/redux/service/attributes";
 import { productSchema, TProductFormType } from "@/components/validations/product";
 import { slugify } from "@/lib/slug";
 import { IProduct } from "@/redux/service/products/type";
+import { ICategory } from "@/redux/service/categories/type";
+import { IBrand } from "@/redux/service/brand/type";
+import CategoryForm from "../../../categories/components/CategoryForm";
+import BrandForm from "../../../brands/components/BrandForm";
+import ProductImages from "./ProductImages";
 import SectionCard from "./SectionCard";
 import { FormField } from "./FormField";
 import SingleProduct from "./single-product";
@@ -76,6 +79,18 @@ interface IAttributeConfig {
   name: string;
   selectedValues: string[];
 }
+
+/** The loaded list, and what was made in this form: that can be used before the list is loaded again. */
+const withCreated = <T extends { id: string }>(loaded: T[], created: T[]): T[] => [
+  ...loaded,
+  ...created.filter((item) => !loaded.some((other) => other.id === item.id)),
+];
+
+/** All pictures of a saved product once, also a primary one that is not in the gallery. */
+const imagesOf = (product: IProduct): string[] =>
+  [...new Set([...(product.gallery ?? []), product.thumbnail])].filter((url): url is string => Boolean(url));
+
+const newButton = "flex items-center gap-1 text-xs font-semibold text-primary hover:underline";
 
 const orUndefined = <T,>(value: T | null | undefined): T | undefined => value ?? undefined;
 
@@ -169,12 +184,14 @@ export default function ProductForm() {
   const { data: getBrands, isLoading: brandsLoading } = useGetBrandsQuery(
     "page=1&limit=1000&status=true&isDelete=false"
   );
-  const brands = getBrands?.data || [];
+  const [createdBrands, setCreatedBrands] = useState<IBrand[]>([]);
+  const brands = withCreated(getBrands?.data || [], createdBrands);
 
   const { data: getCategories, isLoading: categoriesLoading } = useGetCategoriesQuery(
     "page=1&limit=20000&status=true&isDelete=false"
   );
-  const categories = getCategories?.data || [];
+  const [createdCategories, setCreatedCategories] = useState<ICategory[]>([]);
+  const categories = withCreated(getCategories?.data || [], createdCategories);
 
   const { data: getAttributes, isLoading: attributesLoading } = useGetAttributesQuery(
     "page=1&limit=1000&status=true&isDelete=false"
@@ -183,6 +200,9 @@ export default function ProductForm() {
 
   // Local state
   const [mediaOpen, setMediaOpen] = useState(false);
+  // The name the new category starts with; null while its form is closed
+  const [newCategory, setNewCategory] = useState<string | null>(null);
+  const [brandFormOpen, setBrandFormOpen] = useState(false);
   const [selectedConfigs, setSelectedConfigs] = useState<IAttributeConfig[]>([]);
   const [productImages, setProductImages] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState<string>("");
@@ -259,7 +279,7 @@ export default function ProductForm() {
         ...productToFormValues(product),
       });
       setSelectedConfigs(product.selectedAttributes ?? []);
-      setProductImages(product.gallery ?? []);
+      setProductImages(imagesOf(product));
     }
   }, [product, form]);
 
@@ -416,7 +436,8 @@ export default function ProductForm() {
       const payload: TProductFormType = {
         ...data,
         gallery: productImages,
-        thumbnail: data.thumbnail || productImages[0] || undefined,
+        // Always the first picture, also after their order was changed
+        thumbnail: productImages[0] ?? "",
         selectedAttributes: selectedConfigs,
         // Own stock has no reseller, also when one was chosen before
         ...(data.isDropshipping ? {} : { resellerId: "", resellerCode: "" }),
@@ -651,6 +672,11 @@ export default function ProductForm() {
               required
               error={errors.category?.message}
               hint="Select root category, subcategory and branch level."
+              action={
+                <button type="button" onClick={() => setNewCategory("")} className={newButton}>
+                  <Plus size={13} /> New category
+                </button>
+              }
             >
               {categoriesLoading ? (
                 <div className="text-xs text-slate-400">Loading categories...</div>
@@ -659,6 +685,7 @@ export default function ProductForm() {
                   categories={categories}
                   value={watch("category")}
                   onChange={(id) => setValue("category", id, { shouldValidate: true })}
+                  onCreate={setNewCategory}
                   error={errors.category?.message}
                 />
               )}
@@ -672,56 +699,11 @@ export default function ProductForm() {
             description="Upload high-resolution product photos. The first image will be used as the primary thumbnail."
           >
             <div className="space-y-4">
-              <div className="flex flex-wrap gap-3">
-                {productImages.map((url, i) => (
-                  <div
-                    key={i}
-                    className="relative w-24 h-24 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 group bg-slate-50 dark:bg-slate-900 shadow-2xs"
-                  >
-                    <Image
-                      src={url}
-                      alt={`Product image ${i + 1}`}
-                      fill
-                      className="object-cover"
-                    />
-
-                    {/* Primary badge for 1st image */}
-                    {i === 0 && (
-                      <span className="absolute bottom-1 left-1 bg-primary text-primary-foreground text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 shadow-xs">
-                        <Star size={10} className="fill-current" /> Primary
-                      </span>
-                    )}
-
-                    {/* Hover remove button */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setProductImages(productImages.filter((_, j) => j !== i))
-                      }
-                      className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
-                      title="Remove image"
-                    >
-                      <Trash2 size={16} className="text-white" />
-                    </button>
-                  </div>
-                ))}
-
-                {/* Add Image Button */}
-                <button
-                  type="button"
-                  onClick={() => setMediaOpen(true)}
-                  className="w-24 h-24 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-primary transition-colors flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-primary bg-slate-50/50 dark:bg-slate-900/50 shrink-0"
-                >
-                  <Plus size={20} />
-                  <span className="text-[10px] font-bold">Add Image</span>
-                </button>
-              </div>
-
-              {productImages.length === 0 && (
-                <p className="text-xs text-slate-400">
-                  No images uploaded yet. Click &ldquo;Add Image&rdquo; to open the media library.
-                </p>
-              )}
+              <ProductImages
+                images={productImages}
+                onChange={setProductImages}
+                onAdd={() => setMediaOpen(true)}
+              />
 
               {/* Video URL */}
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -1061,9 +1043,14 @@ export default function ProductForm() {
 
             {/* Brand Selector */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Brand
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Brand
+                </Label>
+                <button type="button" onClick={() => setBrandFormOpen(true)} className={newButton}>
+                  <Plus size={13} /> New brand
+                </button>
+              </div>
               <Controller
                 control={control}
                 name="brand"
@@ -1230,10 +1217,36 @@ export default function ProductForm() {
       <MediaModal
         open={mediaOpen}
         setOpen={setMediaOpen}
-        onSelect={(urls: string[]) => {
-          setProductImages((prev) => [...prev, ...urls]);
+        imageLimit="multiple"
+        onSelect={(urls) => {
+          const added = urls.filter((url) => !productImages.includes(url));
+          if (added.length < urls.length) toast.info("Images this product already has were not added again");
+          setProductImages([...productImages, ...added]);
         }}
       />
+
+      {/* ── New category / brand, chosen for this product as soon as it is made ── */}
+      {newCategory !== null && (
+        <CategoryForm
+          isOpen
+          setIsOpen={() => setNewCategory(null)}
+          defaultName={newCategory}
+          onCreated={(category) => {
+            setCreatedCategories((prev) => [...prev, category]);
+            setValue("category", category.id, { shouldValidate: true, shouldDirty: true });
+          }}
+        />
+      )}
+      {brandFormOpen && (
+        <BrandForm
+          isOpen
+          setIsOpen={setBrandFormOpen}
+          onCreated={(brand) => {
+            setCreatedBrands((prev) => [...prev, brand]);
+            setValue("brand", brand.id, { shouldDirty: true });
+          }}
+        />
+      )}
     </div>
   );
 }

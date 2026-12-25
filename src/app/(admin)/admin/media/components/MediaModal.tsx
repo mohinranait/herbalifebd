@@ -3,6 +3,7 @@
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -11,9 +12,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useGetMediasQuery } from "@/redux/service/media";
 import { IMedia } from "@/redux/service/media/type";
+import { cn } from "@/lib/utils";
 import { Check } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import UploadMedia from "./UploadMedia";
 import Pagination from "@/components/shared/Pagination";
 
@@ -38,8 +40,10 @@ export default function MediaModal({
   const [selectedImages, setSelectedImages] = useState<IMedia[]>([]);
   const [activeTab, setActiveTab] = useState<"library" | "upload">("library");
 
+  const multiple = imageLimit === "multiple";
+
   const onSelected = (image: IMedia) => {
-    if (imageLimit === "single") {
+    if (!multiple) {
       setSelectedImages([image]);
       return;
     }
@@ -51,19 +55,46 @@ export default function MediaModal({
     });
   };
 
-  const handleConfirm = () => {
-    onSelect(selectedImages.map((img) => img.fileUrl));
+  const close = () => {
     setOpen(false);
     setSelectedImages([]);
   };
 
+  const handleConfirm = () => {
+    onSelect(selectedImages.map((img) => img.fileUrl));
+    close();
+  };
+
+  // An upload can end after the modal was closed
+  const isOpen = useRef(open);
+  useEffect(() => {
+    isOpen.current = open;
+  }, [open]);
+
+  // What was just uploaded is what the admin came for: it is selected already
+  const handleUploaded = (uploaded: IMedia[]) => {
+    if (!isOpen.current) return;
+    if (multiple) setSelectedImages((prev) => [...prev, ...uploaded]);
+    else if (uploaded.length === 1) setSelectedImages(uploaded);
+    setPagination((prev) => ({ ...prev, page: 1 }));
+    setActiveTab("library");
+  };
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="lg:min-w-275 max-w-7xl h-[85vh] gap-0 flex flex-col p-0 overflow-hidden">
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent
+        className="lg:min-w-275 max-w-7xl h-[85vh] gap-0 flex flex-col p-0 overflow-hidden"
+        // A file dropped beside the upload box would be opened by the browser, and the unsaved form lost
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => e.preventDefault()}
+      >
 
         {/* Header */}
         <DialogHeader className="px-6 py-4 border-b">
           <DialogTitle>Media Library</DialogTitle>
+          <DialogDescription className="sr-only">
+            {multiple ? "Click every image you want." : "Click the image you want."}
+          </DialogDescription>
         </DialogHeader>
 
         <Tabs
@@ -107,6 +138,7 @@ export default function MediaModal({
                             src={item.fileUrl}
                             alt="media"
                             fill
+                            sizes="(min-width: 1024px) 260px, 50vw"
                             className="object-cover"
                           />
                         </div>
@@ -137,17 +169,19 @@ export default function MediaModal({
           </TabsContent>
 
           {/* ==================== UPLOAD TAB ==================== */}
+          {/* Hidden, not removed, while the library is looked at: a running upload can still be followed */}
           <TabsContent
             value="upload"
-            className="flex-1 overflow-auto p-6 pt-2"
+            forceMount
+            className={cn("flex-1 overflow-auto p-6 pt-2", activeTab !== "upload" && "hidden")}
           >
-            <UploadMedia />
+            <UploadMedia onUploaded={handleUploaded} />
           </TabsContent>
         </Tabs>
 
         {/* Footer */}
         {activeTab === "library" && (
-          <div className="px-6  py-3 border-t flex justify-between items-center">
+          <div className="px-6 py-3 border-t flex flex-wrap justify-between items-center gap-3">
            <div>
              <Pagination
               hidePageInfo={true}
@@ -164,12 +198,14 @@ export default function MediaModal({
 
             <div className="flex gap-3">
               <button
-                onClick={() => setOpen(false)}
+                type="button"
+                onClick={close}
                 className="px-5 py-2 border rounded-lg hover:bg-gray-100"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirm}
                 disabled={selectedImages.length === 0}
                 className="px-5 py-2 bg-primary text-white rounded-lg disabled:opacity-50"

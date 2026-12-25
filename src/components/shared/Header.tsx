@@ -19,7 +19,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 
-export default function Header() {
+export default function Header({ hasBrands = false }: { hasBrands?: boolean }) {
   const t = useTranslation();
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -69,7 +69,7 @@ export default function Header() {
           <div className="flex items-center justify-between gap-2 sm:gap-4 md:gap-6">
             {/* Mobile: hamburger left, logo in the middle, search right. The first and the
                 last are equally wide, so the logo stays centered. */}
-            <MobileMenu />
+            <MobileMenu hasBrands={hasBrands} />
             <div className="flex md:hidden min-w-0">
               <HeaderLogo />
             </div>

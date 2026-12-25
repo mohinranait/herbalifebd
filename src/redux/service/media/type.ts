@@ -11,6 +11,11 @@ export interface IMedia {
   secure_url: string;
 }
 
+export interface IMediaUploadResponse {
+  success: boolean;
+  payload: { file: IMedia };
+}
+
 export interface IMediaListResponse  {
   data: {medias: IMedia[] } 
   meta: IMetaPagination

@@ -18,8 +18,15 @@ export interface IBaseCategory {
 export interface ICategory extends IBaseCategory {
   id: string;
   totalProducts: number;
+  isDelete?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ICategoryResponse {
+  success: boolean;
+  message?: string;
+  data: ICategory;
 }
 
 export interface ICategoryListResponse {

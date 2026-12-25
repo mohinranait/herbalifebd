@@ -23,6 +23,12 @@ export interface IBrand extends IBrandBase {
   updatedAt: string;
 }
 
+export interface ISingleBrandResponse {
+  success: boolean;
+  message?: string;
+  data: IBrand;
+}
+
 export interface IBrandResponse {
   success: boolean;
   data: IBrand[];
