@@ -7,7 +7,7 @@ import { AlertCircle, Loader2, Minus, Plus } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
 import { computeEffectivePrice } from '@/lib/pricing';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
-import { ICartItem, IPriceChangedResponse } from '@/redux/service/orders/type';
+import { ICartItem, IOutOfStockResponse, IPriceChangedResponse } from '@/redux/service/orders/type';
 import { IAppSettings } from '@/models/app-setting';
 import { useCreateOrderMutation } from '@/redux/service/orders';
 import { useAppSelector } from '@/hooks/hooks';
@@ -83,6 +83,10 @@ const QuantityStepper = ({
   </div>
 );
 
+const SoldOutBadge = () => (
+  <span className="shrink-0 rounded-md bg-slate-800 px-2.5 py-1 text-sm font-semibold text-white">স্টক শেষ</span>
+);
+
 export default function LandingOrderSection({
   product,
   appSetting,
@@ -99,17 +103,21 @@ export default function LandingOrderSection({
   );
   const isVariant = product.productType === 'variant' && variations.length > 0;
 
+  const isSoldOut = (stock?: number | null) => product.trackStock !== false && (stock ?? 0) <= 0;
+  const allSoldOut = isVariant ? variations.every((v) => isSoldOut(v.stock)) : isSoldOut(product.stock);
+
   // ---------------------------------------------------------------------------
   // VARIANT SELECTION & QUANTITIES STATE
   // ---------------------------------------------------------------------------
-  // The first variant is selected with quantity 1
+  // The first variant that is in stock is selected with quantity 1
   const [selectedVariantsMap, setSelectedVariantsMap] = useState<VariantSelectionState>(() => {
     const initial: VariantSelectionState = {};
     if (isVariant && variations.length > 0) {
-      variations.forEach((v, idx) => {
+      const firstAvailable = variations.find((v) => !isSoldOut(v.stock));
+      variations.forEach((v) => {
         const id = v.id || v.name;
         initial[id] = {
-          selected: idx === 0,
+          selected: v === firstAvailable,
           quantity: 1,
         };
       });
@@ -122,7 +130,7 @@ export default function LandingOrderSection({
 
   // The server refuses more than there is, so the stepper quietly stops there
   const maxQuantity = (stock?: number | null) =>
-    product.trackStock === false ? 99 : Math.max(1, stock ?? 99);
+    product.trackStock === false ? 99 : Math.max(1, stock ?? 0);
 
   const toggleVariantCheckbox = (variantId: string) => {
     setSelectedVariantsMap((prev) => {
@@ -193,7 +201,8 @@ export default function LandingOrderSection({
     variations.forEach((v) => {
       const id = v.id || v.name;
       const state = selectedVariantsMap[id];
-      if (state && state.selected && state.quantity > 0) {
+      const available = product.trackStock === false || (v.stock ?? 0) > 0;
+      if (available && state && state.selected && state.quantity > 0) {
         const variantComputed = computeEffectivePrice(
           v.price,
           v.offerPriceFixed,
@@ -398,7 +407,7 @@ export default function LandingOrderSection({
         router.push('/order/success');
       }
     } catch (err: unknown) {
-      const answer = (err as { data?: Partial<IPriceChangedResponse> })?.data;
+      const answer = (err as { data?: Partial<IPriceChangedResponse> | IOutOfStockResponse })?.data;
       if (answer?.code === 'PRICE_CHANGED') {
         // Load the current price and delivery charge; the customer confirms the new total
         refetchAppSetting();
@@ -406,13 +415,14 @@ export default function LandingOrderSection({
         toast.warning(answer.message, { duration: 10000 });
         return;
       }
+      if (answer?.code === 'OUT_OF_STOCK') {
+        // Load the current stock, so the form shows what is still there
+        router.refresh();
+        toast.error(answer.message, { duration: 10000 });
+        return;
+      }
       console.error(err);
-      const message = answer?.message || '';
-      toast.error(
-        /insufficient stock/i.test(message)
-          ? `এই পরিমাণ পণ্য এখন দেওয়া যাচ্ছে না। পরিমাণ কমিয়ে দেখুন অথবা কল করুন: ${shopPhone}`
-          : `অর্ডারটি পাঠানো যায়নি। আবার চেষ্টা করুন অথবা কল করুন: ${shopPhone}`
-      );
+      toast.error(`অর্ডারটি পাঠানো যায়নি। আবার চেষ্টা করুন অথবা কল করুন: ${shopPhone}`);
     }
   };
 
@@ -457,7 +467,9 @@ export default function LandingOrderSection({
                 {isVariant ? (
                   variations.map((v) => {
                     const id = v.id || v.name;
+                    const soldOut = isSoldOut(v.stock);
                     const state = selectedVariantsMap[id] || { selected: false, quantity: 1 };
+                    const isSelected = state.selected && !soldOut;
                     const { originalPrice, finalPrice } = computeEffectivePrice(
                       v.price,
                       v.offerPriceFixed,
@@ -470,15 +482,20 @@ export default function LandingOrderSection({
                       <div
                         key={id}
                         className={`rounded-xl border-2 transition-colors ${
-                          state.selected ? 'border-brand bg-brand/5' : 'border-slate-200 hover:border-slate-400'
+                          isSelected
+                            ? 'border-brand bg-brand/5'
+                            : `border-slate-200 ${soldOut ? 'bg-slate-50' : 'hover:border-slate-400'}`
                         }`}
                       >
-                        <label className="flex cursor-pointer items-center gap-3 p-3 sm:gap-4">
+                        <label
+                          className={`flex items-center gap-3 p-3 sm:gap-4 ${soldOut ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
                           <input
                             type="checkbox"
-                            checked={state.selected}
+                            checked={isSelected}
+                            disabled={soldOut}
                             onChange={() => toggleVariantCheckbox(id)}
-                            className="h-6 w-6 shrink-0 cursor-pointer accent-brand"
+                            className="h-6 w-6 shrink-0 cursor-pointer accent-brand disabled:cursor-not-allowed"
                           />
                           <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white">
                             <Image src={image} alt="" fill sizes="64px" className="object-contain" />
@@ -496,9 +513,10 @@ export default function LandingOrderSection({
                               )}
                             </span>
                           </span>
+                          {soldOut && <SoldOutBadge />}
                         </label>
 
-                        {state.selected && (
+                        {isSelected && (
                           <div className="flex items-center justify-between gap-3 px-3 pb-3 sm:pl-[52px]">
                             <span className="text-base text-slate-700">পরিমাণ</span>
                             <QuantityStepper
@@ -525,12 +543,16 @@ export default function LandingOrderSection({
                         </p>
                       </div>
                     </div>
-                    <QuantityStepper
-                      value={singleProductQty}
-                      max={maxQuantity(product.stock)}
-                      label={product.name}
-                      onChange={(delta) => setSingleProductQty((qty) => Math.max(1, qty + delta))}
-                    />
+                    {allSoldOut ? (
+                      <SoldOutBadge />
+                    ) : (
+                      <QuantityStepper
+                        value={singleProductQty}
+                        max={maxQuantity(product.stock)}
+                        label={product.name}
+                        onChange={(delta) => setSingleProductQty((qty) => Math.max(1, qty + delta))}
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -676,7 +698,7 @@ export default function LandingOrderSection({
                 </li>
               ))}
             </ul>
-            {selectedItems.length === 0 && (
+            {selectedItems.length === 0 && !allSoldOut && (
               <p className="text-base text-slate-300">কোনটি নিতে চান, আগে সেটি বেছে নিন।</p>
             )}
 
@@ -703,14 +725,18 @@ export default function LandingOrderSection({
 
             <button
               type="submit"
-              disabled={isLoading || selectedItems.length === 0}
+              disabled={isLoading || allSoldOut || selectedItems.length === 0}
               className="mt-5 flex h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand text-lg font-bold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isLoading && <Loader2 className="h-5 w-5 animate-spin" />}
-              <span>{isLoading ? 'অর্ডার পাঠানো হচ্ছে...' : 'অর্ডার কনফার্ম করুন'}</span>
+              <span>
+                {allSoldOut ? 'স্টক শেষ' : isLoading ? 'অর্ডার পাঠানো হচ্ছে...' : 'অর্ডার কনফার্ম করুন'}
+              </span>
             </button>
             <p className="mt-3 text-center text-sm leading-relaxed text-slate-300">
-              এখন কোনো টাকা দিতে হবে না। পণ্য হাতে পেয়ে দেখে টাকা দেবেন।
+              {allSoldOut
+                ? `পণ্যটি আবার কবে আসবে জানতে কল করুন: ${shopPhone}`
+                : 'এখন কোনো টাকা দিতে হবে না। পণ্য হাতে পেয়ে দেখে টাকা দেবেন।'}
             </p>
           </div>
         </form>

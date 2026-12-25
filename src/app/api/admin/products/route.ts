@@ -1,6 +1,8 @@
 import { db } from "@/prisma/db";
 import { computeEffectivePrice } from "@/lib/pricing";
+import { priceOrNull, wholeNumber } from "@/lib/product-input";
 import { measurementColumns } from "@/lib/product-measurements";
+import { productSlug } from "@/lib/slug";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -30,18 +32,19 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { productType, variations, stock, categoryId, brandId, category, brand } = body;
 
-    let productStock = stock || 0;
+    let productStock = wholeNumber(stock);
     if (productType === "variant" && Array.isArray(variations)) {
       productStock = variations.reduce(
-        (acc: number, varient: { stock: number }) => acc + (varient.stock || 0),
+        (acc: number, varient: { stock: number }) => acc + wholeNumber(varient.stock),
         0
       );
     }
+    const slug = productSlug(body.slug, body.name);
 
     const catId = categoryId || (typeof category === "object" ? category?.id : category) || null;
     const brId = brandId || (typeof brand === "object" ? brand?.id : brand) || null;
 
-    const existing = await db.orm.public.Product.where({ slug: body.slug }).first();
+    const existing = await db.orm.public.Product.where({ slug }).first();
     if (existing) {
       return NextResponse.json(
         {
@@ -54,7 +57,7 @@ export async function POST(req: Request) {
 
     const newProduct = await db.orm.public.Product.create({
       name: body.name,
-      slug: body.slug,
+      slug,
       videoUrl: body.videoUrl || null,
       shortDescription: body.shortDescription || null,
       description: body.description || null,
@@ -70,7 +73,7 @@ export async function POST(req: Request) {
         body.discountParcent !== undefined ? parseFloat(body.discountParcent) : null,
         variations
       ),
-      costPrice: body.costPrice !== undefined && body.costPrice !== "" ? parseFloat(body.costPrice) : null,
+      costPrice: priceOrNull(body.costPrice),
       productType: productType || "single",
       selectedAttributes: body.selectedAttributes || null,
       categoryId: catId,
@@ -93,23 +96,32 @@ export async function POST(req: Request) {
     });
 
     if (productType === "variant" && Array.isArray(variations)) {
-      for (const v of variations) {
-        await db.orm.public.ProductVariation.create({
-          productId: newProduct.id,
-          name: v.name || "",
-          price: v.price ? parseFloat(v.price) : 0,
-          offerPriceFixed: v.offerPriceFixed ? parseFloat(v.offerPriceFixed) : null,
-          offerPriceParcent: v.offerPriceParcent ? parseFloat(v.offerPriceParcent) : null,
-          costPrice: v.costPrice ? parseFloat(v.costPrice) : null,
-          sku: v.sku || null,
-          barcode: v.barcode || null,
-          stock: v.stock ? parseInt(v.stock) : 0,
-          lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,
-          images: Array.isArray(v.images) ? v.images : [],
-          attributeConfig: v.attributeConfig || null,
-          ...measurementColumns(v),
-          isDefault: Boolean(v.isDefault),
-        });
+      try {
+        for (const v of variations) {
+          await db.orm.public.ProductVariation.create({
+            productId: newProduct.id,
+            name: v.name || "",
+            price: v.price ? parseFloat(v.price) : 0,
+            offerPriceFixed: v.offerPriceFixed ? parseFloat(v.offerPriceFixed) : null,
+            offerPriceParcent: v.offerPriceParcent ? parseFloat(v.offerPriceParcent) : null,
+            costPrice: priceOrNull(v.costPrice),
+            sku: v.sku || null,
+            barcode: v.barcode || null,
+            stock: wholeNumber(v.stock),
+            lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,
+            images: Array.isArray(v.images) ? v.images : [],
+            attributeConfig: v.attributeConfig || null,
+            ...measurementColumns(v),
+            isDefault: Boolean(v.isDefault),
+          });
+        }
+      } catch (variationError) {
+        // Leave no product behind that has only some of its variations
+        await Promise.allSettled([
+          db.orm.public.ProductVariation.where({ productId: newProduct.id }).deleteAndCount(),
+          db.orm.public.Product.where({ id: newProduct.id }).delete(),
+        ]);
+        throw variationError;
       }
     }
 

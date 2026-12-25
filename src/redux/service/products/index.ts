@@ -28,6 +28,8 @@ export const productApi = baseApi.injectEndpoints({
         url: `/admin/products/${productId}`,
       }),
       providesTags: ['product'],
+      // Customers order in the meantime: the edit form never opens with an old stock
+      keepUnusedDataFor: 0,
     }),
 
      getProductBySlug : builder.query<IProductDetailsResponse, string>({
@@ -44,6 +46,20 @@ export const productApi = baseApi.injectEndpoints({
         method: 'PATCH',
         body: payload,
       }),
+      // The open form gets the saved product at once. Its next save is a change to that stock,
+      // so with the old one a second click would add the same pieces again.
+      onQueryStarted: async ({ id }, { dispatch, queryFulfilled }) => {
+        try {
+          const { data: saved } = await queryFulfilled;
+          dispatch(
+            productApi.util.updateQueryData('getProductById', id, (draft) => {
+              draft.data = saved.data;
+            })
+          );
+        } catch {
+          // Nothing was saved; the form shows the error
+        }
+      },
       invalidatesTags: ['products',"product"],
     }),
 

@@ -20,8 +20,8 @@ import { useRouter } from "next/navigation";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import RightBar, { AppliedCouponState } from "./components/RightBar";
 import PaymentMethod from "./components/PaymentMethod";
-import { IPriceChangedResponse, TPaymentMethod } from "@/redux/service/orders/type";
-import { clearShoppingCarts, syncCartPrices } from "@/redux/features/cartSlice";
+import { IOutOfStockResponse, IPriceChangedResponse, TPaymentMethod } from "@/redux/service/orders/type";
+import { clearShoppingCarts, syncCartPrices, syncCartStock } from "@/redux/features/cartSlice";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -217,7 +217,15 @@ function CheckoutPageContent() {
       dispatch(clearShoppingCarts());
       router.push(`/order/success?oid=${resData?.trackingNumber}`);
     } catch (error) {
-      const answer = (error as { data?: Partial<IPriceChangedResponse> })?.data;
+      const answer = (error as { data?: Partial<IPriceChangedResponse> | IOutOfStockResponse })?.data;
+      if (answer?.code === "OUT_OF_STOCK") {
+        dispatch(syncCartStock(answer));
+        toast.error(answer.message, {
+          duration: 10000,
+          action: { label: "কার্ট দেখুন", onClick: () => router.push("/cart") },
+        });
+        return;
+      }
       if (answer?.code === "PRICE_CHANGED") {
         // Show the real total first; nothing is ordered until the customer confirms again
         dispatch(syncCartPrices(answer.items || []));

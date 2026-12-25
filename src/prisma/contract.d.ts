@@ -22,7 +22,7 @@ import type {
 } from '@prisma/orm-mongo/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'a1058e42885515add2feb67bc84f29170645d79eaedd7b94b1f3bcdfd98433ed'>;
+  StorageHashBase<'2d25e008a5a3be7b852e4e0230b344e7c45c64dbe1811bb7cac27308423740c8'>;
 export type ExecutionHash =
   ExecutionHashBase<'2e10bc997e21ad2439af1495855a65e55d1f7da3314ae1bf399de967809643da'>;
 export type ProfileHash =
@@ -299,6 +299,7 @@ export namespace Models {
     salePrice: FieldOutputTypes['__unbound__']['OrderItem']['salePrice'];
     selectedVariants: FieldOutputTypes['__unbound__']['OrderItem']['selectedVariants'];
     sku: FieldOutputTypes['__unbound__']['OrderItem']['sku'];
+    source: FieldOutputTypes['__unbound__']['OrderItem']['source'];
     subtotal: FieldOutputTypes['__unbound__']['OrderItem']['subtotal'];
     variationId: FieldOutputTypes['__unbound__']['OrderItem']['variationId'];
     order: unbound_Order;
@@ -1117,6 +1118,18 @@ type ContractBase = Omit<
                       ];
                     };
                     readonly sku: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly source: {
+                      readonly bsonType: readonly [
+                        'object',
+                        'array',
+                        'string',
+                        'double',
+                        'int',
+                        'long',
+                        'bool',
+                        'null',
+                      ];
+                    };
                     readonly subtotal: { readonly bsonType: 'double' };
                     readonly variationId: { readonly bsonType: readonly ['null', 'objectId'] };
                   };
@@ -2981,6 +2994,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
+              readonly source: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
+              };
               readonly subtotal: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
@@ -3021,6 +3038,7 @@ type ContractBase = Omit<
                 readonly salePrice: { readonly field: 'salePrice' };
                 readonly selectedVariants: { readonly field: 'selectedVariants' };
                 readonly sku: { readonly field: 'sku' };
+                readonly source: { readonly field: 'source' };
                 readonly subtotal: { readonly field: 'subtotal' };
                 readonly variationId: { readonly field: 'variationId' };
               };

@@ -2089,6 +2089,13 @@
                   "kind": "scalar"
                 }
               },
+              "source": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/json@1",
+                  "kind": "scalar"
+                }
+              },
               "subtotal": {
                 "nullable": false,
                 "type": {
@@ -2166,6 +2173,9 @@
                 },
                 "sku": {
                   "field": "sku"
+                },
+                "source": {
+                  "field": "source"
                 },
                 "subtotal": {
                   "field": "subtotal"
@@ -4787,6 +4797,18 @@
                         "string"
                       ]
                     },
+                    "source": {
+                      "bsonType": [
+                        "object",
+                        "array",
+                        "string",
+                        "double",
+                        "int",
+                        "long",
+                        "bool",
+                        "null"
+                      ]
+                    },
                     "subtotal": {
                       "bsonType": "double"
                     },
@@ -6414,7 +6436,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "a1058e42885515add2feb67bc84f29170645d79eaedd7b94b1f3bcdfd98433ed"
+    "storageHash": "2d25e008a5a3be7b852e4e0230b344e7c45c64dbe1811bb7cac27308423740c8"
   },
   "execution": {
     "executionHash": "2e10bc997e21ad2439af1495855a65e55d1f7da3314ae1bf399de967809643da",

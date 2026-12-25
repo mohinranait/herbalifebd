@@ -1,12 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TProductFormType } from "@/components/validations/product";
+import { isEmptyInput } from "@/lib/product-input";
 import { UseFormReturn } from "react-hook-form";
 import { DollarSign } from "lucide-react";
 import SectionCard from "./SectionCard";
+import StockTracking from "./StockTracking";
 
 type Props = {
   form: UseFormReturn<TProductFormType>;
@@ -21,10 +23,19 @@ const SingleProduct = ({ form }: Props) => {
   } = form;
 
   const price = Number(watch("price") || 0);
-  const costPrice = Number(watch("costPrice") || 0);
+  const enteredCost = watch("costPrice");
+  const hasCost = !isEmptyInput(enteredCost);
+  const costPrice = Number(enteredCost || 0);
+  const unlimitedStock = watch("trackStock") === false;
   const discountPrice = Number(watch("discountPrice") || 0);
   const sellingPrice = Math.max(0, price - discountPrice);
   const unitProfit = sellingPrice - costPrice;
+
+  // While the profit is being typed its raw text is kept here; otherwise the
+  // field shows the profit that follows from the prices.
+  const [profitDraft, setProfitDraft] = useState<string | null>(null);
+  const profit = price > 0 && hasCost ? Number(unitProfit.toFixed(2)) : "";
+
   const profitMargin = sellingPrice > 0 ? ((unitProfit / sellingPrice) * 100).toFixed(1) : "0";
 
   /**
@@ -76,11 +87,20 @@ const SingleProduct = ({ form }: Props) => {
     }
   };
 
+  /** Purchase price + profit is what the customer pays, so the regular price follows. */
+  const handleProfitChange = (text: string) => {
+    setProfitDraft(text);
+    if (text === "" || !Number.isFinite(Number(text))) return;
+
+    const nextSellingPrice = Math.max(0, costPrice + Number(text));
+    handlePriceChange(Number((nextSellingPrice + discountPrice).toFixed(2)));
+  };
+
   return (
     <SectionCard
       icon={<DollarSign size={16} />}
       title="Pricing & Inventory"
-      description="Manage product regular price, discounts, and available stock"
+      description="Manage purchase price, regular price, discounts, and available stock"
     >
       {/* Financial Overview Card */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
@@ -104,20 +124,18 @@ const SingleProduct = ({ form }: Props) => {
           </span>
           <p
             className={`text-lg font-black ${
-              costPrice > 0
+              hasCost
                 ? unitProfit >= 0
                   ? "text-emerald-600 dark:text-emerald-400"
                   : "text-rose-600 dark:text-rose-400"
                 : "text-slate-700 dark:text-slate-300"
             }`}
           >
-            ৳ {unitProfit.toFixed(2)}
+            {hasCost ? `৳ ${unitProfit.toFixed(2)}` : "—"}
           </p>
-          {costPrice > 0 && (
-            <p className="text-[10px] text-slate-400 font-medium">
-              Margin: {profitMargin}%
-            </p>
-          )}
+          <p className="text-[10px] text-slate-400 font-medium">
+            {hasCost ? `Margin: ${profitMargin}%` : "Enter the purchase price to see it"}
+          </p>
         </div>
 
         <div>
@@ -125,10 +143,52 @@ const SingleProduct = ({ form }: Props) => {
             Current Stock Status
           </span>
           <p className="text-lg font-black text-slate-900 dark:text-slate-100">
-            {Number(watch("stock") || 0)} units
+            {unlimitedStock ? "Unlimited" : `${Number(watch("stock") || 0)} units`}
           </p>
           <p className="text-[10px] text-slate-400 font-medium">
-            {Number(watch("stock") || 0) > 0 ? "In Stock" : "Out of Stock"}
+            {unlimitedStock || Number(watch("stock") || 0) > 0 ? "In Stock" : "Out of Stock"}
+          </p>
+        </div>
+      </div>
+
+      {/* Purchase price and profit: the storefront never gets these (see src/lib/private-fields.ts) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+        <div className="space-y-1.5">
+          <Label htmlFor="costPrice" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Purchase Price (৳)
+          </Label>
+          <Input
+            id="costPrice"
+            type="number"
+            min={0}
+            step="0.01"
+            placeholder="0.00"
+            className="h-9 text-xs rounded-md"
+            {...register("costPrice")}
+          />
+          <p className="text-[10px] text-slate-400">
+            What one unit costs you. Customers never see it. Left empty, the profit report marks the cost as
+            missing.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="profit" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            My Profit (৳)
+          </Label>
+          <Input
+            id="profit"
+            type="number"
+            step="0.01"
+            placeholder={hasCost ? "0.00" : "Enter the purchase price first"}
+            disabled={!hasCost}
+            className="h-9 text-xs rounded-md"
+            value={profitDraft ?? profit}
+            onChange={(e) => handleProfitChange(e.target.value)}
+            onBlur={() => setProfitDraft(null)}
+          />
+          <p className="text-[10px] text-slate-400">
+            Changing this sets the selling price: purchase price + profit
           </p>
         </div>
       </div>
@@ -206,8 +266,10 @@ const SingleProduct = ({ form }: Props) => {
         </div>
       </div>
 
+      <StockTracking form={form} />
+
       {/* Stock Field */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1" hidden={unlimitedStock}>
         <div className="space-y-1.5">
           <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             Stock Quantity

@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
+import { slugify } from "@/lib/slug";
 
 type Props = {
   isOpen: boolean;
@@ -74,13 +75,7 @@ export default function CategoryForm({
   // Auto generate slug from name when creating
   useEffect(() => {
     if (name && !previousData?.id) {
-      const slug = name
-        .toLowerCase()
-        .trim()
-        .replace(/[^\w\s-]/g, "")
-        .replace(/[\s_-]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-      setValue("slug", slug, { shouldValidate: true });
+      setValue("slug", slugify(name), { shouldValidate: true });
     }
   }, [name, previousData, setValue]);
 

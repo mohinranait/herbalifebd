@@ -72,6 +72,9 @@ model OrderItem {
   selectedVariants Json?
   categoryName     String?
   brandName        String?
+  // Who it was bought from when it was ordered: { resellerId, resellerName, resellerCode },
+  // all null for the shop's own stock. Orders from before this was saved have no source.
+  source           Json?
 
   @@index([orderId])
   @@index([productId])

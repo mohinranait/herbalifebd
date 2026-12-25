@@ -20,9 +20,9 @@ export function toPublicProduct<T extends object>(product: T): T {
   return row as T;
 }
 
-/** An order whose items do not reveal what the shop paid for them. */
+/** An order whose items do not reveal what the shop paid for them, or to whom. */
 export function toCustomerOrder<T>(order: T): T {
   const row = order as Row | null;
   if (!row || !Array.isArray(row.items)) return order;
-  return { ...row, items: row.items.map((item) => omit(item, ["costPrice"])) } as T;
+  return { ...row, items: row.items.map((item) => omit(item, ["costPrice", "source"])) } as T;
 }

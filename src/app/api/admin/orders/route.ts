@@ -7,10 +7,17 @@ import { toCustomerOrder } from "@/lib/private-fields";
 import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
 import { COUPON_LIMIT_MESSAGE, CouponRecord, evaluateCoupon, normalizeCouponCode } from "@/lib/coupon";
 import { claimCouponUse, releaseCouponUse } from "@/lib/coupon-usage";
-import { deductOrderStock } from "@/lib/order-stock";
+import { InsufficientStockError, deductOrderStock } from "@/lib/order-stock";
+import { itemSource } from "@/lib/order-resellers";
+import { OrmIncludeBuilder } from "@/lib/orm-types";
 import { computeEffectivePrice } from "@/lib/pricing";
 import { trackServerEvent } from "@/lib/server-tracking";
-import { ICurrentItemPrice, IOrderSummary, IPriceChangedResponse } from "@/redux/service/orders/type";
+import {
+  ICurrentItemPrice,
+  IOrderSummary,
+  IOutOfStockResponse,
+  IPriceChangedResponse,
+} from "@/redux/service/orders/type";
 
 /* -------------------------------------------------------------------------- */
 /*                                    TYPES                                   */
@@ -24,6 +31,8 @@ type ProductRecord = {
   discountPrice?: number | null;
   discountParcent?: number | null;
   costPrice?: number | null;
+  reseller?: { id: string; name: string } | null;
+  resellerCode?: string | null;
   stock?: number | null;
   trackStock?: boolean | null;
   isFreeShipping?: boolean | null;
@@ -184,9 +193,10 @@ export async function POST(req: Request) {
         throw new Error(`Invalid quantity for ${cartItem.productName || "an item"}`);
       }
 
-      const product = (await db.orm.public.Product.first({
-        id: cartItem.productId || cartItem.id,
-      })) as ProductRecord | null;
+      const product = (await db.orm.public.Product
+        .where({ id: cartItem.productId || cartItem.id })
+        .include("reseller", (r: OrmIncludeBuilder) => r.select("id", "name"))
+        .first()) as ProductRecord | null;
 
       if (!product || product.isDelete || product.status === false) {
         throw new Error(`Product is not available: ${cartItem.productName || "unknown"}`);
@@ -242,8 +252,10 @@ export async function POST(req: Request) {
       const requestedSoFar = (requestedByStockKey.get(stockKey) || 0) + quantity;
       if (product.trackStock !== false && available < requestedSoFar) {
         const label = variation ? `${product.name} (${variation.name || "Variant"})` : product.name;
-        throw new Error(
-          `Insufficient stock for ${label}. Available: ${available}, Requested: ${requestedSoFar}`
+        throw new InsufficientStockError(
+          { productId: String(product.id), variationId: variation ? String(variation.id) : null, label },
+          available,
+          requestedSoFar
         );
       }
       requestedByStockKey.set(stockKey, requestedSoFar);
@@ -274,6 +286,7 @@ export async function POST(req: Request) {
           selectedVariants: cartItem.selectedVariants || null,
           categoryName: cartItem.categoryName || "",
           brandName: cartItem.brandName || "",
+          source: itemSource(product),
         },
       });
     }
@@ -483,6 +496,22 @@ export async function POST(req: Request) {
         message: error.message,
         items: error.items,
         couponDiscount: error.couponDiscount,
+      };
+      return NextResponse.json(answer, { status: 409 });
+    }
+
+    if (error instanceof InsufficientStockError) {
+      const { item, available } = error;
+      const answer: IOutOfStockResponse = {
+        success: false,
+        code: "OUT_OF_STOCK",
+        message:
+          available > 0
+            ? `"${item.label}" এখন মাত্র ${available.toLocaleString("bn-BD")} টি আছে। পরিমাণ কমিয়ে আবার অর্ডার করুন।`
+            : `"${item.label}" এর স্টক শেষ। এটি বাদ দিয়ে আবার অর্ডার করুন।`,
+        productId: item.productId,
+        variationId: item.variationId,
+        available,
       };
       return NextResponse.json(answer, { status: 409 });
     }

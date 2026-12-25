@@ -26,6 +26,7 @@ import {
   Truck,
   Zap,
 } from 'lucide-react';
+import { PRODUCT_IMG } from '@/lib/default-import';
 import { CURRENCY } from '@/lib/envSecret';
 import { computeEffectivePrice } from '@/lib/pricing';
 import RequestQuote from './RequestQuote';
@@ -413,7 +414,7 @@ const ProductView = ({ product }: Props) => {
       price: price,
       productType: product.productType,
       salePrice: offerPrice,
-      productImage: images[0],
+      productImage: images[0] || `/${PRODUCT_IMG}`,
       selectedVariants: Object.keys(selectedVariantsObj).length > 0 ? selectedVariantsObj : undefined,
       variationId: currentVariation?.id || null,
       freeShipping: Boolean(product?.isFreeShipping),

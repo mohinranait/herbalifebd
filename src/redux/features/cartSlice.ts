@@ -157,6 +157,20 @@ const cartSlice = createSlice({
       state.subtotal = calculateSubtotal(state.carts);
     },
 
+    /** The server had fewer pieces than the cart knew of: the quantity can go down, not up. */
+    syncCartStock: (
+      state,
+      action: PayloadAction<{ productId: string; variationId: string | null; available: number }>
+    ) => {
+      const { productId, variationId, available } = action.payload;
+      for (const item of state.carts) {
+        if (item.productId === productId && (item.variationId || null) === variationId) {
+          item.maxStock = available;
+          item.trackStock = true;
+        }
+      }
+    },
+
     clearShoppingCarts: (state) => {
       state.carts = []
       state.totalItems = 0
@@ -166,5 +180,5 @@ const cartSlice = createSlice({
   },
 });
 
-export const { addToCart, removeToCart, toggleCartDroware, updateCartQuantity, syncCartPrices, clearShoppingCarts } = cartSlice.actions;
+export const { addToCart, removeToCart, toggleCartDroware, updateCartQuantity, syncCartPrices, syncCartStock, clearShoppingCarts } = cartSlice.actions;
 export default cartSlice.reducer;

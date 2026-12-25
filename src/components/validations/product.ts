@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { parseYouTubeUrl } from "@/lib/youtube";
 
+/** An emptied number input sends "": that is "not known", not 0. */
+const costPriceSchema = z.preprocess(
+  (value) => (value === "" ? null : value),
+  z.coerce.number().min(0).nullable().optional()
+);
+
+/** Stock as it was when the edit form was opened, so that only what the admin changed is saved. */
+const stockBeforeSchema = z.number().nullable().optional();
+
 /**  Variation Schema */
 const variationSchema = z.object({
   id: z.string().optional(),
@@ -10,12 +19,13 @@ const variationSchema = z.object({
   price: z.coerce.number().min(0),
   offerPriceFixed: z.coerce.number().min(0).optional(),
   offerPriceParcent: z.coerce.number().min(0).max(100).optional(),
-  costPrice: z.coerce.number().min(0).optional(),
+  costPrice: costPriceSchema,
 
   sku: z.string().optional(),
   barcode: z.string().optional(),
 
   stock: z.coerce.number().min(0).default(0),
+  stockBefore: stockBeforeSchema,
   lowStockAlert: z.coerce.number().min(0).default(5),
 
   images: z.array(z.string()).optional(),
@@ -85,7 +95,7 @@ export const productSchema = z.object({
   price: z.coerce.number().min(0).optional(),
   discountPrice: z.coerce.number().min(0).optional(),
   discountParcent: z.coerce.number().min(0).max(100).optional(),
-  costPrice: z.coerce.number().min(0).optional(),
+  costPrice: costPriceSchema,
 
   // productType: z.enum(["single", "variant"]).default("single"),
    productType: z.enum(["single", "variant"]),
@@ -98,12 +108,17 @@ export const productSchema = z.object({
 
   brand: z.string().optional(),
 
+  /** Form only, not saved: a product is dropshipping when it has a reseller */
+  isDropshipping: z.boolean().optional(),
+
   /** Internal: who the product is sourced from and their code for it */
   resellerId: z.string().optional(),
   resellerCode: z.string().trim().optional(),
 
   stock: z.coerce.number().min(0).optional(),
+  stockBefore: stockBeforeSchema,
 
+  /** false: always available, for products the reseller keeps in stock */
   trackStock: z.boolean().optional(),
 
   shipping: shippingSchema.optional(),
@@ -116,6 +131,9 @@ export const productSchema = z.object({
   isDelete: z.boolean().optional(),
 
   status: z.boolean(),
+}).refine((product) => !product.isDropshipping || Boolean(product.resellerId), {
+  path: ["resellerId"],
+  message: "Select the reseller of this product",
 });
 
 

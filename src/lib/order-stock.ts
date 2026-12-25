@@ -68,11 +68,48 @@ async function startFromZero(model: "Product" | "ProductVariation", row: Product
   await db.orm.public[model].where({ id: row.id, [field]: null }).updateAndCount({ [field]: 0 });
 }
 
-async function insufficientStock(model: "Product" | "ProductVariation", id: string, label: string, qty: number) {
-  const row = (await db.orm.public[model].where({ id }).first()) as { stock?: number | null } | null;
-  return new Error(
-    `Insufficient stock for ${label}. Available: ${Math.max(0, Number(row?.stock) || 0)}, Requested: ${qty}`
+/** An order asks for more pieces than there are. */
+export class InsufficientStockError extends Error {
+  readonly available: number;
+
+  constructor(
+    readonly item: { productId: string; variationId: string | null; label: string },
+    stock: number | null | undefined,
+    readonly requested: number
+  ) {
+    const available = Math.max(0, Number(stock) || 0);
+    super(`Insufficient stock for ${item.label}. Available: ${available}, Requested: ${requested}`);
+    this.available = available;
+  }
+}
+
+async function insufficientStock(product: ProductRow, variation: VariationRow | null, qty: number) {
+  const model = variation ? "ProductVariation" : "Product";
+  const row = (await db.orm.public[model].where({ id: (variation ?? product).id }).first()) as VariationRow | null;
+  const name = product.name || product.id;
+  return new InsufficientStockError(
+    {
+      productId: String(product.id),
+      variationId: variation ? String(variation.id) : null,
+      label: variation ? `${name} (${variation.name || "Variant"})` : name,
+    },
+    row?.stock,
+    qty
   );
+}
+
+/** Adds to a stock number, or takes from it when `by` is negative. It stops at 0. */
+export async function changeStock(
+  model: "Product" | "ProductVariation",
+  row: { id: string; stock?: number | null },
+  by: number
+) {
+  if (by === 0) return;
+  await startFromZero(model, row, "stock");
+  const changed: number = await db.orm.public[model].where({ id: row.id })
+    .where((r: OrmFieldAccessor) => r.stock.gte(-by))
+    .updateAndCount((r: StockOps) => [r.stock.inc(by)]);
+  if (!changed) await db.orm.public[model].where({ id: row.id }).updateAndCount({ stock: 0 });
 }
 
 /**
@@ -108,10 +145,7 @@ export async function deductOrderStock(
         const taken: number = await db.orm.public.ProductVariation.where({ id: variationId })
           .where((v: OrmFieldAccessor) => v.stock.gte(qty))
           .updateAndCount((v: StockOps) => [v.stock.inc(-qty)]);
-        if (!taken) {
-          const label = `${product.name || id} (${variation.name || "Variant"})`;
-          throw await insufficientStock("ProductVariation", variationId, label, qty);
-        }
+        if (!taken) throw await insufficientStock(product, variation, qty);
         undo.push(() =>
           db.orm.public.ProductVariation.where({ id: variationId }).updateAndCount((v: StockOps) => [v.stock.inc(qty)])
         );
@@ -127,7 +161,7 @@ export async function deductOrderStock(
         continue;
       }
 
-      if (!variation) throw await insufficientStock("Product", id, product.name || id, qty);
+      if (!variation) throw await insufficientStock(product, null, qty);
 
       // The variation had enough, so it can be sold; only the product's total was out of step
       const before = Math.max(0, Number(product.stock) || 0);

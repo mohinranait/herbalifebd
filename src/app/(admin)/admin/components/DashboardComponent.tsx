@@ -726,7 +726,7 @@ const DashboardComponent = () => {
                             {p.name}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {CURRENCY} {Number(p.price || 0).toLocaleString()} • Stock: {p.stock || 0}
+                            {CURRENCY} {Number(p.price || 0).toLocaleString()} • Stock: {p.trackStock === false ? "Unlimited" : p.stock || 0}
                           </p>
                         </div>
                       </div>
@@ -779,7 +779,7 @@ const DashboardComponent = () => {
                             {item.stock} left
                           </Badge>
                         )}
-                        <Link href={`/admin/products/form?id=${item.id}&mode=edit`}>
+                        <Link href={`/admin/products/form?pid=${item.id}`}>
                           <Button size="sm" variant="ghost" className="h-6.5 text-[11px] px-1.5 text-primary rounded">
                             Restock
                           </Button>

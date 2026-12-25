@@ -9,6 +9,9 @@ type Props = {
   placeholder?: string;
 };
 
+/** How the editor writes a text with nothing in it. */
+const EMPTY = "<p></p>";
+
 const QuillEditor: FC<Props> = ({ value, callBack,placeholder="Write here..." }) => {
   const modules = useMemo(() => {
     return {
@@ -32,13 +35,22 @@ const QuillEditor: FC<Props> = ({ value, callBack,placeholder="Write here..." })
     };
   }, []);
 
+  /**
+   * The editor also reports a change when it starts up empty, which can be just after the
+   * form got its saved text. Only a person can empty the text, or that would erase it.
+   */
+  const handleChange = (content: string, source: string) => {
+    if (content !== EMPTY) callBack(content);
+    else if (source === "user") callBack("");
+  };
+
   return (
     <div className="">
       <ReactQuill
         theme="snow"
         placeholder={placeholder}
-        value={value}
-        onChange={(content) => callBack(content)}
+        value={value || EMPTY}
+        onChange={(content, _delta, source) => handleChange(content, source)}
         modules={modules}
         className="quill-editor"
       />

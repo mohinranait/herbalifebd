@@ -24,6 +24,7 @@ type DashboardProductRow = {
   price?: number | null;
   costPrice?: number | null;
   stock?: number | null;
+  trackStock?: boolean | null;
   totalSold?: number | null;
 };
 
@@ -71,21 +72,35 @@ export async function GET() {
       .match(MongoFieldFilter.eq("isDelete", false))
       .group((p) => {
         const threshold = fn.literal(5);
+        // Products without stock tracking can always be sold
+        const unlimited = fn.eq(p.trackStock, fn.literal(false)).node;
         return {
           _id: null,
           totalProducts: acc.count(),
           outOfStock: acc.sum(
-            fn.cond(fn.gt(p.stock, fn.literal(0)).node, fn.literal(0), fn.literal(1))
+            fn.cond(
+              unlimited,
+              fn.literal(0),
+              fn.cond(fn.gt(p.stock, fn.literal(0)).node, fn.literal(0), fn.literal(1))
+            )
           ),
           lowStock: acc.sum(
             fn.cond(
-              fn.gt(p.stock, fn.literal(0)).node,
-              fn.cond(fn.lte(p.stock, threshold).node, fn.literal(1), fn.literal(0)),
-              fn.literal(0)
+              unlimited,
+              fn.literal(0),
+              fn.cond(
+                fn.gt(p.stock, fn.literal(0)).node,
+                fn.cond(fn.lte(p.stock, threshold).node, fn.literal(1), fn.literal(0)),
+                fn.literal(0)
+              )
             )
           ),
           inStock: acc.sum(
-            fn.cond(fn.gt(p.stock, threshold).node, fn.literal(1), fn.literal(0))
+            fn.cond(
+              unlimited,
+              fn.literal(1),
+              fn.cond(fn.gt(p.stock, threshold).node, fn.literal(1), fn.literal(0))
+            )
           ),
         };
       })
@@ -136,12 +151,13 @@ export async function GET() {
       runtime.query(inventoryStatsPlan),
       db.orm.public.Product
         .where({ isDelete: false })
-        .select("id", "name", "slug", "thumbnail", "price", "costPrice", "totalSold", "stock")
+        .select("id", "name", "slug", "thumbnail", "price", "costPrice", "totalSold", "stock", "trackStock")
         .orderBy((p: OrmFieldAccessor) => p.totalSold.desc())
         .limit(6)
         .all(),
       db.orm.public.Product
         .where({ isDelete: false })
+        .where((p: OrmFieldAccessor) => p.trackStock.ne(false))
         .where((p: OrmFieldAccessor) => p.$or(p.stock.lte(5), p.stock.isNull()))
         .select("id", "name", "slug", "thumbnail", "price", "stock")
         .orderBy((p: OrmFieldAccessor) => p.stock.asc())
@@ -238,6 +254,7 @@ export async function GET() {
       costPrice: Number(p.costPrice) || 0,
       totalSold: Number(p.totalSold) || 0,
       stock: Number(p.stock) || 0,
+      trackStock: p.trackStock !== false,
     }));
 
     // Customers & Expenses (1-row MongoDB aggregations)

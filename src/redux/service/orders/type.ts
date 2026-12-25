@@ -180,6 +180,16 @@ export interface IPriceChangedResponse {
   couponDiscount?: number;
 }
 
+/** Answer to an order for more pieces than there are (HTTP 409) */
+export interface IOutOfStockResponse {
+  success: false;
+  code: "OUT_OF_STOCK";
+  message: string;
+  productId: string;
+  variationId: string | null;
+  available: number;
+}
+
 export interface IOrderSummary {
   all: number;
   pending: number;

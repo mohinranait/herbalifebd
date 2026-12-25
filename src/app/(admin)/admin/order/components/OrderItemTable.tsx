@@ -148,7 +148,7 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
                     <div className="flex items-center gap-3">
                       <div className="relative w-11 h-11 rounded-md overflow-hidden border border-slate-200 bg-white shrink-0">
                         <Image
-                          src={item.productImage || PRODUCT_IMG}
+                          src={item.productImage || `/${PRODUCT_IMG}`}
                           alt={item.productName || "Product"}
                           fill
                           className="object-cover"
@@ -156,7 +156,7 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
                       </div>
                       <div className="space-y-0.5">
                         <Link
-                          href={`/product/${item.productSlug || item.productId}`}
+                          href={`/products/${item.productSlug || item.productId}`}
                           target="_blank"
                           className="group inline-flex items-center gap-1 font-semibold text-xs text-slate-800 hover:text-primary transition-colors"
                         >

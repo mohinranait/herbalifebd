@@ -35,7 +35,7 @@ const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
       <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
         <div className="relative shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-md overflow-hidden border border-slate-200 bg-white">
           <Image
-            src={item.productImage || PRODUCT_IMG}
+            src={item.productImage || `/${PRODUCT_IMG}`}
             alt={item.productName || "Product"}
             fill
             className="object-cover"
@@ -44,7 +44,7 @@ const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
 
         <div className="flex-1 min-w-0 space-y-1">
           <Link
-            href={`/product/${item.productSlug || item.productId}`}
+            href={`/products/${item.productSlug || item.productId}`}
             className="group inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm text-slate-800 hover:text-brand transition-colors line-clamp-1"
           >
             <span>{item.productName}</span>

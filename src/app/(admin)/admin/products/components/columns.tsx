@@ -171,6 +171,17 @@ const tableColumns = ({ type = "active" }: TableColumnsProps) => {
         const stock = row.original.stock ?? 0;
         const isVariant = row.original.productType === "variant";
 
+        if (row.original.trackStock === false) {
+          return (
+            <Badge
+              variant="outline"
+              className="bg-sky-50 text-sky-700 border-sky-200 rounded text-[11px] font-semibold"
+            >
+              Unlimited
+            </Badge>
+          );
+        }
+
         if (stock <= 0) {
           return (
             <div className="space-y-0.5">

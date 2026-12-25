@@ -35,8 +35,7 @@ const AllProducts = () => {
     let featuredCount = 0;
 
     products.forEach((p) => {
-      const s = p.stock || 0;
-      if (s > 0) inStock++;
+      if (p.trackStock === false || (p.stock || 0) > 0) inStock++;
       else outOfStock++;
       if (p.isFeatured) featuredCount++;
     });

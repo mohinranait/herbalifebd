@@ -61,7 +61,7 @@ export const tableColumns: ColumnDef<IComment>[] = [
           <div className="min-w-0 flex-1">
             {slug ? (
               <Link
-                href={`/product/${slug}`}
+                href={`/products/${slug}`}
                 target="_blank"
                 className="group inline-flex items-center gap-1 text-xs font-semibold text-slate-900 hover:text-primary transition-colors line-clamp-1"
                 title={product?.name}

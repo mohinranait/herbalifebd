@@ -1,9 +1,24 @@
 import { productSchema } from "@/components/validations/product";
+import { changeStock } from "@/lib/order-stock";
 import { computeEffectivePrice } from "@/lib/pricing";
+import { priceOrNull, wholeNumber } from "@/lib/product-input";
 import { measurementColumns } from "@/lib/product-measurements";
+import { productSlug } from "@/lib/slug";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
+
+type StockInput = { stock?: number | string | null; stockBefore?: number | string | null };
+
+/**
+ * How many pieces the admin added or took away. The form sends the stock it was opened
+ * with: customers may have ordered since, and saving the form must not undo their orders.
+ */
+const stockEdit = (sent: StockInput, current: number | null | undefined) =>
+  wholeNumber(sent.stock) - wholeNumber(sent.stockBefore === undefined ? current : sent.stockBefore);
+
+const totalStock = (rows: { stock?: number | string | null }[]) =>
+  rows.reduce((sum, row) => sum + wholeNumber(row.stock), 0);
 
 export async function GET(
   req: Request,
@@ -51,8 +66,6 @@ export async function PATCH(
       );
     }
 
-    const { slug } = parsed.data;
-
     const existingProduct = await db.orm.public.Product.first({ id });
     if (!existingProduct) {
       return NextResponse.json(
@@ -64,7 +77,12 @@ export async function PATCH(
       );
     }
 
-    if (slug && slug !== existingProduct.slug) {
+    const slug =
+      existingProduct.slug && (body.slug || existingProduct.slug) === existingProduct.slug
+        ? existingProduct.slug
+        : productSlug(body.slug, body.name);
+
+    if (slug !== existingProduct.slug) {
       const duplicate = await db.orm.public.Product
         .where({ slug })
         .where((p: OrmFieldAccessor) => p.id.neq(id))
@@ -82,13 +100,6 @@ export async function PATCH(
     }
 
     const { productType, variations, stock, categoryId, brandId, category, brand } = body;
-    let productStock = stock !== undefined ? Number(stock) || 0 : existingProduct.stock;
-    if (productType === "variant" && Array.isArray(variations)) {
-      productStock = variations.reduce(
-        (acc: number, varient: { stock: number }) => acc + (Number(varient.stock) || 0),
-        0
-      );
-    }
 
     const catId = categoryId || (typeof category === "object" ? category?.id : category) || existingProduct.categoryId;
     const brId = brandId || (typeof brand === "object" ? brand?.id : brand) || existingProduct.brandId;
@@ -124,7 +135,7 @@ export async function PATCH(
 
     await db.orm.public.Product.where({ id }).update({
       name: body.name !== undefined ? body.name : existingProduct.name,
-      slug: body.slug !== undefined ? body.slug : existingProduct.slug,
+      slug,
       videoUrl: body.videoUrl !== undefined ? body.videoUrl : existingProduct.videoUrl,
       shortDescription: body.shortDescription !== undefined ? body.shortDescription : existingProduct.shortDescription,
       description: body.description !== undefined ? body.description : existingProduct.description,
@@ -134,7 +145,7 @@ export async function PATCH(
       discountPrice: nextDiscountPrice,
       discountParcent: nextDiscountPercent,
       effectivePrice: computedEffectivePrice,
-      costPrice: body.costPrice !== undefined && body.costPrice !== "" ? parseFloat(body.costPrice) : existingProduct.costPrice,
+      costPrice: body.costPrice !== undefined ? priceOrNull(body.costPrice) : existingProduct.costPrice,
       productType: nextType,
       selectedAttributes: body.selectedAttributes !== undefined ? body.selectedAttributes : existingProduct.selectedAttributes,
       categoryId: catId,
@@ -142,7 +153,6 @@ export async function PATCH(
       resellerId: body.resellerId !== undefined ? body.resellerId || null : existingProduct.resellerId,
       resellerCode:
         body.resellerCode !== undefined ? body.resellerCode?.trim() || null : existingProduct.resellerCode,
-      stock: productStock,
       trackStock: body.trackStock !== undefined ? Boolean(body.trackStock) : existingProduct.trackStock,
       ...measurementColumns(body.shipping),
       isFreeShipping: body.shipping?.isFreeShipping !== undefined ? Boolean(body.shipping.isFreeShipping) : existingProduct.isFreeShipping,
@@ -155,15 +165,21 @@ export async function PATCH(
       isDelete: body.isDelete !== undefined ? Boolean(body.isDelete) : existingProduct.isDelete,
     });
 
+    const savesVariantStock = nextType === "variant" && Array.isArray(variations);
+    if (!savesVariantStock && stock !== undefined) {
+      await changeStock("Product", existingProduct, stockEdit(body, existingProduct.stock));
+    }
+
     // Preserve existing ProductVariation IDs so Cart & OrderItem references never break
     if (Array.isArray(variations)) {
       const existingVars = (await db.orm.public.ProductVariation.where({
         productId: id,
-      }).all()) as Array<{ id: string; name?: string | null }>;
+      }).all()) as Array<{ id: string; name?: string | null; stock?: number | null }>;
 
       const byId = new Map(existingVars.map((ev) => [String(ev.id), ev]));
       const byName = new Map(existingVars.map((ev) => [String(ev.name || ""), ev]));
       const keptIds = new Set<string>();
+      let stockChange = 0;
 
       for (const v of variations) {
         const candidateId = v.variationId || v.id;
@@ -179,10 +195,9 @@ export async function PATCH(
           price: v.price ? parseFloat(v.price) : 0,
           offerPriceFixed: v.offerPriceFixed ? parseFloat(v.offerPriceFixed) : null,
           offerPriceParcent: v.offerPriceParcent ? parseFloat(v.offerPriceParcent) : null,
-          costPrice: v.costPrice ? parseFloat(v.costPrice) : null,
+          costPrice: priceOrNull(v.costPrice),
           sku: v.sku || null,
           barcode: v.barcode || null,
-          stock: v.stock ? parseInt(v.stock) : 0,
           lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,
           images: Array.isArray(v.images) ? v.images : [],
           attributeConfig: v.attributeConfig || null,
@@ -193,15 +208,26 @@ export async function PATCH(
         if (matched) {
           keptIds.add(String(matched.id));
           await db.orm.public.ProductVariation.where({ id: matched.id }).update(payload);
+          const change = stockEdit(v, matched.stock);
+          await changeStock("ProductVariation", matched, change);
+          stockChange += change;
         } else {
-          await db.orm.public.ProductVariation.create(payload);
+          await db.orm.public.ProductVariation.create({ ...payload, stock: wholeNumber(v.stock) });
+          stockChange += wholeNumber(v.stock);
         }
       }
 
       for (const ev of existingVars) {
         if (!keptIds.has(String(ev.id))) {
           await db.orm.public.ProductVariation.where({ id: ev.id }).delete();
+          stockChange -= wholeNumber(ev.stock);
         }
+      }
+
+      // The product's own stock is the total of its variations
+      if (savesVariantStock) {
+        const outOfStep = wholeNumber(existingProduct.stock) - totalStock(existingVars);
+        await changeStock("Product", existingProduct, stockChange - outOfStep);
       }
     }
 

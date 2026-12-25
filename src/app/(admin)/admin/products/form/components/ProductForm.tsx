@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Image from "next/image";
@@ -31,6 +31,8 @@ import {
   X,
   Package,
   Layers,
+  Handshake,
+  Warehouse,
   FolderTree,
   Settings2,
   Loader2,
@@ -53,10 +55,13 @@ import {
 } from "@/redux/service/products";
 import { useGetAttributesQuery } from "@/redux/service/attributes";
 import { productSchema, TProductFormType } from "@/components/validations/product";
+import { slugify } from "@/lib/slug";
 import { IProduct } from "@/redux/service/products/type";
 import SectionCard from "./SectionCard";
 import { FormField } from "./FormField";
 import SingleProduct from "./single-product";
+import OptionCard from "./OptionCard";
+import StockTracking from "./StockTracking";
 import ResellerSection from "./ResellerSection";
 import YouTubeField from "./YouTubeField";
 import VariantTable from "./variant-table";
@@ -113,11 +118,12 @@ function productToFormValues(product: IProduct): TProductFormType {
 
     category: product.categoryId ?? "",
     brand: product.brandId ?? "",
+    isDropshipping: Boolean(product.resellerId || product.resellerCode),
     resellerId: product.resellerId ?? "",
     resellerCode: product.resellerCode ?? "",
 
     stock: orUndefined(product.stock),
-    trackStock: orUndefined(product.trackStock),
+    trackStock: product.trackStock !== false,
 
     shipping: {
       weight: orUndefined(product.weight),
@@ -149,10 +155,11 @@ export default function ProductForm() {
 
   const [createProduct, { isLoading: createLoading }] = useCreateProductMutation();
   const [updateProduct, { isLoading: updateLoading }] = useUpdateProductMutation();
-  const { data: getSingleProduct, isLoading: productLoading } = useGetProductByIdQuery(
-    productId!,
-    { skip: !productId }
-  );
+  const {
+    data: getSingleProduct,
+    isLoading: productLoading,
+    isFetching: productFetching,
+  } = useGetProductByIdQuery(productId!, { skip: !productId });
   const product = getSingleProduct?.data;
 
   // RTK Queries
@@ -189,8 +196,10 @@ export default function ProductForm() {
       isFeatured: false,
       category: "",
       brand: "",
+      isDropshipping: false,
       resellerId: "",
       resellerCode: "",
+      trackStock: true,
       productType: "single",
       variations: [],
       gallery: [],
@@ -223,6 +232,7 @@ export default function ProductForm() {
   // Auto-generate slug when name changes in create mode
   const watchedName = watch("name");
   const productType = watch("productType");
+  const isDropshipping = Boolean(watch("isDropshipping"));
   const currentTags = watch("tags") || [];
   const watchedStatus = watch("status");
   const watchedFeatured = watch("isFeatured");
@@ -234,16 +244,7 @@ export default function ProductForm() {
 
   useEffect(() => {
     if (watchedName && !isEdit) {
-      setValue(
-        "slug",
-        watchedName
-          .toLowerCase()
-          .trim()
-          .replace(/[^\w\s-]/g, "")
-          .replace(/[\s_-]+/g, "-")
-          .replace(/^-+|-+$/g, ""),
-        { shouldValidate: true }
-      );
+      setValue("slug", slugify(watchedName), { shouldValidate: true });
     }
   }, [watchedName, isEdit, setValue]);
 
@@ -271,9 +272,11 @@ export default function ProductForm() {
         isFeatured: false,
         category: "",
         brand: "",
+        isDropshipping: false,
         resellerId: "",
         resellerCode: "",
         costPrice: undefined,
+        trackStock: true,
         productType: "single",
         variations: [],
         gallery: [],
@@ -359,7 +362,7 @@ export default function ProductForm() {
           price: prev?.price ?? (Number(watch("price")) || 0),
           offerPriceFixed: prev?.offerPriceFixed ?? 0,
           offerPriceParcent: prev?.offerPriceParcent ?? 0,
-          costPrice: prev?.costPrice ?? 0,
+          costPrice: prev?.costPrice,
           lowStockAlert: prev?.lowStockAlert ?? 5,
           sku: prev?.sku || `SKU-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
           stock: prev?.stock ?? 0,
@@ -392,14 +395,28 @@ export default function ProductForm() {
     );
   };
 
+  /** The reseller's stock is not known here, so dropshipping starts as unlimited. */
+  const changeSource = (dropshipping: boolean) => {
+    if (dropshipping === isDropshipping) return;
+    setValue("isDropshipping", dropshipping, { shouldDirty: true });
+    setValue("trackStock", !dropshipping, { shouldDirty: true });
+  };
+
   // ---------------- Submit Handler ----------------
+  // A double click arrives before the button is disabled, and would change the stock twice
+  const saving = useRef(false);
+
   const onSubmit = async (data: TProductFormType) => {
+    if (saving.current) return;
+    saving.current = true;
     try {
       const payload: TProductFormType = {
         ...data,
         gallery: productImages,
         thumbnail: data.thumbnail || productImages[0] || undefined,
         selectedAttributes: selectedConfigs,
+        // Own stock has no reseller, also when one was chosen before
+        ...(data.isDropshipping ? {} : { resellerId: "", resellerCode: "" }),
       };
 
       const brandVal = data.brand?.trim();
@@ -413,6 +430,11 @@ export default function ProductForm() {
 
       if (isEdit) {
         if (!product) return;
+        const stockBefore = new Map(product.variations?.map((v) => [v.id, v.stock]));
+        payload.stockBefore = product.stock ?? null;
+        payload.variations = data.variations?.map((v) =>
+          v.variationId ? { ...v, stockBefore: stockBefore.get(v.variationId) } : v
+        );
         const res = await updateProduct({ id: product.id, payload }).unwrap();
         resUrl = res?.data?.id as string;
         toast.success("Product updated successfully!");
@@ -434,6 +456,8 @@ export default function ProductForm() {
       else if (errObj?.error) errorMessage = errObj.error;
       else if (errObj?.message) errorMessage = errObj.message;
       toast.error(errorMessage);
+    } finally {
+      saving.current = false;
     }
   };
 
@@ -458,7 +482,8 @@ export default function ProductForm() {
     return { checks, percent };
   }, [watchedName, watchedCategory, productImages, watchedPrice, productType, fields]);
 
-  const isSubmitting = createLoading || updateLoading;
+  // Also while the saved product is loaded again: its stock is what the next save starts from
+  const isSubmitting = createLoading || updateLoading || productFetching;
 
   if (productLoading) return <ProductFormSkeleton />;
 
@@ -508,7 +533,7 @@ export default function ProductForm() {
           <div className="flex items-center gap-2 self-end sm:self-auto">
             {isEdit && product?.slug && (
               <Link
-                href={`/shop/${product.slug}`}
+                href={`/products/${product.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="h-8 px-2.5 text-xs font-semibold rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 hover:text-primary hover:bg-primary/10 flex items-center gap-1.5 transition-colors"
@@ -714,66 +739,49 @@ export default function ProductForm() {
           <SectionCard
             icon={<Settings2 size={16} />}
             title="Product Type"
-            description="Choose between a single standalone product or a multi-variant product"
+            description="Single or with variants, and from your own stock or a reseller"
           >
-            {/* Segmented Type Switcher */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setValue("productType", "single", { shouldValidate: true })}
-                className={`p-3.5 rounded-lg border text-left transition-all flex items-start gap-3 ${
-                  productType === "single"
-                    ? "border-primary bg-primary/10 text-primary ring-1 ring-primary/30"
-                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
-                    productType === "single"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-500"
-                  }`}
-                >
-                  <Package size={16} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold">Single Product</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Standard item with fixed price and single inventory
-                  </p>
-                </div>
-              </button>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
+              <OptionCard
+                icon={<Package size={16} />}
+                title="Single Product"
+                description="Standard item with fixed price and single inventory"
+                selected={productType === "single"}
+                onSelect={() => setValue("productType", "single", { shouldValidate: true })}
+              />
+              <OptionCard
+                icon={<Layers size={16} />}
+                title="Variant Product"
+                description="Item with multiple sizes, flavors, or weights"
+                selected={productType === "variant"}
+                onSelect={() => setValue("productType", "variant", { shouldValidate: true })}
+              />
+            </div>
 
-              <button
-                type="button"
-                onClick={() => setValue("productType", "variant", { shouldValidate: true })}
-                className={`p-3.5 rounded-lg border text-left transition-all flex items-start gap-3 ${
-                  productType === "variant"
-                    ? "border-primary bg-primary/10 text-primary ring-1 ring-primary/30"
-                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
-                    productType === "variant"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-500"
-                  }`}
-                >
-                  <Layers size={16} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold">Variant Product</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Item with multiple sizes, flavors, or weights
-                  </p>
-                </div>
-              </button>
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Where does it come from?
+              </Label>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
+                <OptionCard
+                  icon={<Warehouse size={16} />}
+                  title="Own Stock"
+                  description="You keep the product yourself"
+                  selected={!isDropshipping}
+                  onSelect={() => changeSource(false)}
+                />
+                <OptionCard
+                  icon={<Handshake size={16} />}
+                  title="Dropshipping"
+                  description="A reseller keeps the product, you order it when it sells"
+                  selected={isDropshipping}
+                  onSelect={() => changeSource(true)}
+                />
+              </div>
             </div>
           </SectionCard>
 
-          {/* Internal: reseller, their product code, purchase price and profit */}
-          <ResellerSection form={form} />
+          {isDropshipping && <ResellerSection form={form} />}
 
           {/* If Single: Render SingleProduct financial inputs */}
           {productType === "single" && <SingleProduct form={form} />}
@@ -785,6 +793,8 @@ export default function ProductForm() {
               title="Attributes & Variations"
               description="Define attributes such as Size, Flavor, or Weight to generate product combinations"
             >
+              <StockTracking form={form} />
+
               {/* Selected Attribute Rows */}
               <div className="space-y-3">
                 {attributesLoading && (
@@ -892,7 +902,7 @@ export default function ProductForm() {
                       Generated Variations ({fields.length} combinations)
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      Customize price, discount, SKU, and image per variation
+                      Cost is what one unit costs you. Customers never see it.
                     </span>
                   </div>
                   <VariantTable form={form} remove={remove} fields={fields} />
