@@ -24,8 +24,11 @@ export async function PATCH(
     await db.orm.public.ProductQuestion.where({ id }).update({
       answer,
       answeredAt: answer ? new Date() : null,
+      // The first answer also shows the question; one that was hidden later stays hidden
       isPublished:
-        body.isPublished !== undefined ? Boolean(body.isPublished) : existing.isPublished,
+        body.isPublished !== undefined
+          ? Boolean(body.isPublished)
+          : existing.isPublished || Boolean(answer && !existing.answer),
     });
 
     const updated = await db.orm.public.ProductQuestion.where({ id }).first();

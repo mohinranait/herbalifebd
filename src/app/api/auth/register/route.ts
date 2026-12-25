@@ -1,4 +1,7 @@
+import { isDuplicateError } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
+import { PHONE_MESSAGE, normalizePhone } from "@/lib/phone";
+import { clientIp, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { trackServerEvent } from "@/lib/server-tracking";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
@@ -6,15 +9,23 @@ import bcrypt from "bcryptjs";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { name, phone, password } = body;
+    const { name, password } = body;
 
     // validation
-    if (!name || !phone || !password) {
+    if (!name || !body.phone || !password) {
       return NextResponse.json(
         { success: false, message: "All fields are required" },
         { status: 400 }
       );
     }
+
+    const phone = normalizePhone(body.phone);
+    if (!phone) {
+      return NextResponse.json({ success: false, error: PHONE_MESSAGE }, { status: 400 });
+    }
+
+    const attempt = takeAttempt([{ key: `register:${clientIp(req)}`, max: 10, minutes: 60 }]);
+    if (attempt.retryMinutes) return tooManyAttempts(attempt.retryMinutes);
 
     // Duplicate check
     const isExists = await db.orm.public.User.where({ phone }).first();
@@ -60,6 +71,10 @@ export async function POST(req: NextRequest) {
       data: user,
     });
   } catch (error: any) {
+    // Sent twice at the same moment: the database refused the second one
+    if (isDuplicateError(error)) {
+      return NextResponse.json({ success: false, error: "This phone already exists" }, { status: 409 });
+    }
     console.error("Register error:", error);
     return NextResponse.json(
       { success: false, message: error?.message || "Something went wrong" },

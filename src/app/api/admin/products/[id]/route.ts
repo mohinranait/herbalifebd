@@ -4,6 +4,7 @@ import { computeEffectivePrice } from "@/lib/pricing";
 import { priceOrNull, wholeNumber } from "@/lib/product-input";
 import { measurementColumns } from "@/lib/product-measurements";
 import { productSlug } from "@/lib/slug";
+import { savedSku, skuProblem } from "@/lib/variation-skus";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { db, expireProductPages } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
@@ -101,8 +102,15 @@ export async function PATCH(
 
     const { productType, variations, stock, categoryId, brandId, category, brand } = body;
 
+    const problem = Array.isArray(variations) ? await skuProblem(variations, id) : null;
+    if (problem) {
+      return NextResponse.json({ success: false, message: problem }, { status: 409 });
+    }
+
     const catId = categoryId || (typeof category === "object" ? category?.id : category) || existingProduct.categoryId;
-    const brId = brandId || (typeof brand === "object" ? brand?.id : brand) || existingProduct.brandId;
+    // An empty brand takes it off the product; one that was not sent stays as it is
+    const sentBrand = brandId ?? (typeof brand === "object" ? brand?.id : brand);
+    const brId = sentBrand === undefined ? existingProduct.brandId : sentBrand || null;
 
     const nextType = productType !== undefined ? productType : existingProduct.productType;
     const nextPrice = body.price !== undefined ? parseFloat(body.price) : existingProduct.price;
@@ -177,13 +185,14 @@ export async function PATCH(
     if (Array.isArray(variations)) {
       const existingVars = (await db.orm.public.ProductVariation.where({
         productId: id,
-      }).all()) as Array<{ id: string; name?: string | null; stock?: number | null }>;
+      }).all()) as Array<{ id: string; name?: string | null; sku?: string | null; stock?: number | null }>;
 
       const byId = new Map(existingVars.map((ev) => [String(ev.id), ev]));
       const byName = new Map(existingVars.map((ev) => [String(ev.name || ""), ev]));
       const keptIds = new Set<string>();
       let stockChange = 0;
 
+      const pairs = [];
       for (const v of variations) {
         const candidateId = v.variationId || v.id;
         let matched = candidateId ? byId.get(String(candidateId)) : undefined;
@@ -191,7 +200,26 @@ export async function PATCH(
           const byNameMatch = byName.get(String(v.name || ""));
           matched = byNameMatch && !keptIds.has(String(byNameMatch.id)) ? byNameMatch : undefined;
         }
+        if (matched) keptIds.add(String(matched.id));
+        pairs.push({ v, matched });
+      }
 
+      // The database refuses a SKU that is still in use, so let go of the old ones first:
+      // those of removed variations, and those that now belong to another variation
+      for (const ev of existingVars) {
+        if (!keptIds.has(String(ev.id))) {
+          await db.orm.public.ProductVariation.where({ id: ev.id }).delete();
+          stockChange -= wholeNumber(ev.stock);
+        }
+      }
+      const wantedSkus = new Set(variations.map(savedSku));
+      for (const { v, matched } of pairs) {
+        if (matched?.sku && matched.sku !== savedSku(v) && wantedSkus.has(matched.sku)) {
+          await db.orm.public.ProductVariation.where({ id: matched.id }).update({ sku: null });
+        }
+      }
+
+      for (const { v, matched } of pairs) {
         const payload = {
           productId: id,
           name: v.name || "",
@@ -199,7 +227,7 @@ export async function PATCH(
           offerPriceFixed: v.offerPriceFixed ? parseFloat(v.offerPriceFixed) : null,
           offerPriceParcent: v.offerPriceParcent ? parseFloat(v.offerPriceParcent) : null,
           costPrice: priceOrNull(v.costPrice),
-          sku: v.sku || null,
+          sku: savedSku(v),
           barcode: v.barcode || null,
           lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,
           images: Array.isArray(v.images) ? v.images : [],
@@ -209,7 +237,6 @@ export async function PATCH(
         };
 
         if (matched) {
-          keptIds.add(String(matched.id));
           await db.orm.public.ProductVariation.where({ id: matched.id }).update(payload);
           const change = stockEdit(v, matched.stock);
           await changeStock("ProductVariation", matched, change);
@@ -217,13 +244,6 @@ export async function PATCH(
         } else {
           await db.orm.public.ProductVariation.create({ ...payload, stock: wholeNumber(v.stock) });
           stockChange += wholeNumber(v.stock);
-        }
-      }
-
-      for (const ev of existingVars) {
-        if (!keptIds.has(String(ev.id))) {
-          await db.orm.public.ProductVariation.where({ id: ev.id }).delete();
-          stockChange -= wholeNumber(ev.stock);
         }
       }
 

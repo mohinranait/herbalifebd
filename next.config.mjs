@@ -1,6 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // sharp (it resizes the pictures) needs its .dll files on Windows, which the standalone build leaves
+  // out. Without them it falls back to its wasm32 version, and that one freezes the whole server when
+  // several pictures are asked for at once: better one failed picture than a shop that stands still.
+  outputFileTracingIncludes: { '/**': ['./node_modules/@img/sharp-win32-*/lib/*.dll'] },
+  outputFileTracingExcludes: { '/**': ['./node_modules/@img/sharp-wasm32/**/*'], 'next-server': ['**/node_modules/@img/sharp-wasm32/**/*'] },
   serverExternalPackages: [
     '@prisma/orm-mongo',
     'mongodb-connection-string-url',

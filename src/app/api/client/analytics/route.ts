@@ -1,4 +1,4 @@
-import { getAuthUser } from "@/lib/authUser";
+import { getOptionalAuthUser } from "@/lib/authUser";
 import { db } from "@/prisma/db";
 import { TOrderStatus } from "@/redux/service/orders/type";
 import { acc } from "@prisma/orm-mongo/query-builder";
@@ -8,10 +8,7 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    const decoded = (await getAuthUser()) as {
-      id: string;
-      phone: string;
-    };
+    const decoded = await getOptionalAuthUser();
 
     const userId = decoded?.id;
     if (!userId) {

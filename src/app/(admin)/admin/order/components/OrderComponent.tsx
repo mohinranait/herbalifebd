@@ -226,6 +226,16 @@ const OrderComponent: React.FC<Props> = ({ orderId }) => {
           <p className="text-xs sm:text-sm font-bold text-slate-800 mt-1 uppercase">
             {order.payment?.method || "COD"}
           </p>
+          {order.payment?.transactionId && (
+            <p className="text-xs text-slate-600 mt-1 break-all">
+              Trx ID: <strong className="font-mono text-slate-900 select-all">{order.payment.transactionId}</strong>
+              {order.payment.status !== "PAID" && (
+                <span className="block text-[11px] text-amber-700">
+                  Find this ID in your bKash/Nagad app, then set the payment to Paid.
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="p-3.5 rounded-lg bg-white border border-slate-200/90 shadow-xs">

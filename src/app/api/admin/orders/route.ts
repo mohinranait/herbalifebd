@@ -10,7 +10,10 @@ import { claimCouponUse, releaseCouponUse } from "@/lib/coupon-usage";
 import { InsufficientStockError, deductOrderStock } from "@/lib/order-stock";
 import { itemSource } from "@/lib/order-resellers";
 import { OrmIncludeBuilder } from "@/lib/orm-types";
+import { PHONE_MESSAGE, normalizePhone } from "@/lib/phone";
 import { computeEffectivePrice } from "@/lib/pricing";
+import { clientIp, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
+import { TRANSACTION_ID_MESSAGE, isTransactionId, normalizeTransactionId } from "@/lib/transaction-id";
 import { trackServerEvent } from "@/lib/server-tracking";
 import {
   ICurrentItemPrice,
@@ -125,6 +128,46 @@ const currentPrices = (prepared: PreparedItem[]): ICurrentItemPrice[] =>
     trackStock: product.trackStock !== false,
   }));
 
+/** The longest text a customer can send with an order. */
+const TEXT_LIMITS = { fullName: 100, address: 500, postalCode: 20, customerNote: 1000 };
+
+/**
+ * An order holds stock, so nobody may send them without end. Wide per address, because many
+ * customers of one mobile operator share one.
+ */
+const orderLimits = (phone: string, ip: string) => [
+  { key: `order-phone:${phone}`, max: 3, minutes: 10 },
+  { key: `order-phone:${phone}`, max: 10, minutes: 24 * 60 },
+  { key: `order-ip:${ip}`, max: 10, minutes: 10 },
+  { key: `order-ip:${ip}`, max: 80, minutes: 24 * 60 },
+];
+
+type MobilePayment = "bKash" | "nagad";
+
+/**
+ * The transaction ID to save. The shop has no connection to bKash or Nagad, so whether the
+ * money came in is for the admin to look up; here only an ID that cannot be right is refused.
+ */
+async function checkedTransactionId(
+  method: string,
+  transactionId: string | undefined,
+  enabled: Partial<Record<MobilePayment, { enabled?: boolean } | null>> | null | undefined
+): Promise<string> {
+  if (method === "COD") return "";
+  if (method !== "BKASH" && method !== "NAGAD") throw new Error("Unknown payment method");
+  if (!enabled?.[method === "BKASH" ? "bKash" : "nagad"]?.enabled) {
+    throw new Error("এই পেমেন্ট মেথডটি এখন চালু নেই। অন্য একটি বেছে নিন।");
+  }
+  if (!isTransactionId(transactionId)) throw new Error(TRANSACTION_ID_MESSAGE);
+
+  const id = normalizeTransactionId(transactionId);
+  const usedBefore = await db.orm.public.Order.where({ transactionId: id })
+    .where((o: QueryFieldAccessor) => o.orderStatus.ne("CANCELLED"))
+    .first();
+  if (usedBefore) throw new Error("এই Transaction ID দিয়ে আগেই একটি অর্ডার করা হয়েছে। আপনার নতুন পেমেন্টের ID দিন।");
+  return id;
+}
+
 type ShippingZone = { fee: number | string };
 
 type ShippingConfig = {
@@ -157,6 +200,8 @@ type QueryFieldAccessor = {
 /* -------------------------------------------------------------------------- */
 
 export async function POST(req: Request) {
+  // Takes this order back from the count of orders, when it is not placed after all
+  let uncount = () => {};
   try {
     const body: CreateOrderRequestBody = await req.json();
 
@@ -176,6 +221,32 @@ export async function POST(req: Request) {
 
     const requester = await getOptionalAuthUser();
     const isAdmin = isAdminUser(requester);
+
+    // An admin may write down whatever number the customer gave on the phone
+    const phone = normalizePhone(shippingAddress.phone) ?? (isAdmin ? String(shippingAddress.phone).trim() : null);
+    if (!phone) throw new Error(PHONE_MESSAGE);
+
+    const texts = { ...shippingAddress, customerNote };
+    for (const [field, max] of Object.entries(TEXT_LIMITS)) {
+      const text = texts[field as keyof typeof TEXT_LIMITS];
+      if (text && (typeof text !== "string" || text.length > max)) {
+        throw new Error(`${field}: at most ${max} characters`);
+      }
+    }
+
+    if (!isAdmin) {
+      const attempt = takeAttempt(orderLimits(phone, clientIp(req)));
+      if (attempt.retryMinutes) {
+        return tooManyAttempts(attempt.retryMinutes, "অল্প সময়ে অনেকগুলো অর্ডার করা হয়েছে।");
+      }
+      uncount = attempt.undo;
+    }
+
+    const paymentMethod = payment?.method || "COD";
+    const setting = await db.orm.public.AppSetting.first();
+    const transactionId = isAdmin
+      ? normalizeTransactionId(payment?.transactionId)
+      : await checkedTransactionId(paymentMethod, payment?.transactionId, setting?.paymentMethods);
 
     /* ---------------------------------------------------------------------- */
     /*                     STEP 1: CHECK EVERY ITEM FIRST                     */
@@ -297,7 +368,6 @@ export async function POST(req: Request) {
 
     let shippingCharge = 0;
     if (needsShipping) {
-      const setting = await db.orm.public.AppSetting.first();
       const shipping = (setting?.shipping as ShippingConfig | undefined) || {};
       const freeThreshold = Number(shipping.freeShippingThreshold) || 0;
 
@@ -408,12 +478,12 @@ export async function POST(req: Request) {
         couponCode,
         couponDiscount,
         fullName: shippingAddress.fullName,
-        phone: shippingAddress.phone,
+        phone,
         address: shippingAddress.address,
         postalCode: shippingAddress.postalCode || "",
-        paymentMethod: payment?.method || "COD",
+        paymentMethod,
         paymentStatus: isAdmin ? payment?.status || "PENDING" : "PENDING",
-        transactionId: payment?.transactionId || "",
+        transactionId,
         customerNote: customerNote || "",
         orderStatus: "PENDING",
         isDeleted: false,
@@ -460,12 +530,12 @@ export async function POST(req: Request) {
       tax: 0,
       coupon: couponCode || undefined,
       transactionId: invoiceNumber,
-      paymentType: payment?.method || "COD",
+      paymentType: paymentMethod,
       contentType: "product",
       userData: {
         userId: isAdmin ? body.userId || null : requester?.id || null,
         fullName: shippingAddress.fullName,
-        phone: shippingAddress.phone,
+        phone,
         address: shippingAddress.address,
         city: body.trackingCity || undefined,
         postalCode: shippingAddress.postalCode || undefined,
@@ -489,6 +559,8 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error: unknown) {
+    uncount();
+
     if (error instanceof PriceChangedError) {
       const answer: IPriceChangedResponse = {
         success: false,

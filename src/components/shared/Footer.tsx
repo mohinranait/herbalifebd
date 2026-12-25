@@ -32,6 +32,7 @@ const Footer = async () => {
     contactPhone,
     address,
     socialLinks,
+    paymentMethods,
   } = appSetting || {};
 
   const fullAddress = address
@@ -185,16 +186,23 @@ const Footer = async () => {
                 পেমেন্ট মেথড
               </h4>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-slate-200">
-                  <Truck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>ক্যাশ অন ডেলিভারি</span>
-                </div>
-                <div className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-pink-400">
-                  বিকাশ (bKash)
-                </div>
-                <div className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-orange-400">
-                  নগদ (Nagad)
-                </div>
+                {/* The same methods as the checkout offers */}
+                {paymentMethods?.cod !== false && (
+                  <div className="flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-slate-200">
+                    <Truck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>ক্যাশ অন ডেলিভারি</span>
+                  </div>
+                )}
+                {paymentMethods?.bKash?.enabled && (
+                  <div className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-pink-400">
+                    বিকাশ (bKash)
+                  </div>
+                )}
+                {paymentMethods?.nagad?.enabled && (
+                  <div className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-orange-400">
+                    নগদ (Nagad)
+                  </div>
+                )}
                 <div className="flex items-center gap-1 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-blue-400">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>নিরাপদ পেমেন্ট</span>

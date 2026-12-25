@@ -3,7 +3,7 @@ import { OrmFieldAccessor, getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { getAuthUser } from "@/lib/authUser";
+import { getOptionalAuthUser } from "@/lib/authUser";
 import { z } from "zod";
 
 const passwordOnlySchema = z.object({
@@ -62,7 +62,7 @@ export async function PATCH(
     const body = (await req.json()) as Record<string, unknown>;
     const { id } = await params;
 
-    const requester = (await getAuthUser().catch(() => null)) as { role?: string } | null;
+    const requester = await getOptionalAuthUser();
     const isAdmin = requester?.role === "Admin";
 
     const isPasswordOnly =

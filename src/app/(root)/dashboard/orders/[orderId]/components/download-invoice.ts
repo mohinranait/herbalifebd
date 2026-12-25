@@ -1,4 +1,5 @@
 import { CURRENCY } from "@/lib/envSecret";
+import { html, type SafeHtml } from "@/lib/html";
 import { shopContact } from "@/lib/shop-contact";
 import type { IAppSettings } from "@/models/app-setting";
 import { IOrder } from "@/redux/service/orders/type";
@@ -6,19 +7,13 @@ import { format } from "date-fns";
 
 const formatCurrency = (amount: number = 0) => `${CURRENCY} ${amount.toFixed(2)}`;
 
-/** Text from the settings, safe to place in the HTML below. */
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+/** The width the invoice is drawn at, in pixels. */
+const INVOICE_WIDTH = 800;
 
 /** The name, address and phone on the invoice are those of the shop's General settings. */
-export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSettings | null) => {
-  const jsPDF = (await import("jspdf")).default;
-  const html2canvas = (await import("html2canvas")).default;
-
-  const invoiceElement = document.createElement("div");
+function invoiceHtml(order: IOrder, settings?: IAppSettings | null): SafeHtml {
   const shipping = order?.shippingAddress;
   const shop = shopContact(settings);
-  const shopName = escapeHtml(shop.name);
   const contactLine = [shop.address, shop.phone && `Hotline: ${shop.phone}`].filter(Boolean).join(" • ");
   const items = order?.items || [];
   const pricing = order?.pricing;
@@ -27,9 +22,9 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
     ? format(new Date(order.createdAt), "dd MMM yyyy, hh:mm a")
     : format(new Date(), "dd MMM yyyy");
 
-  invoiceElement.innerHTML = `
+  return html`
     <div style="
-      font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
       max-width: 800px;
       margin: 0 auto;
       padding: 40px;
@@ -60,17 +55,17 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
               color: #ffffff;
               font-weight: 800;
               font-size: 20px;
-            ">${escapeHtml(shop.initial)}</div>
+            ">${shop.initial}</div>
             <h1 style="
               font-size: 24px;
               font-weight: 800;
               color: #0f172a;
               margin: 0;
               letter-spacing: -0.5px;
-            ">${shopName}</h1>
+            ">${shop.name}</h1>
           </div>
           <p style="color: #94a3b8; font-size: 12px; margin: 6px 0 0 0;">
-            ${escapeHtml(contactLine)}
+            ${contactLine}
           </p>
         </div>
 
@@ -183,18 +178,18 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
           <tbody>
             ${items
               .map(
-                (item, index) => `
+                (item, index) => html`
               <tr style="border-bottom: 1px solid #e2e8f0; font-size: 13px; background: ${index % 2 === 0 ? "#ffffff" : "#f8fafc"};">
                 <td style="padding: 12px 16px;">
                   <div style="font-weight: 600; color: #0f172a;">${item.productName}</div>
                   ${
                     item.sku
-                      ? `<div style="font-size: 11px; color: #64748b; margin-top: 2px;">SKU: ${item.sku}</div>`
+                      ? html`<div style="font-size: 11px; color: #64748b; margin-top: 2px;">SKU: ${item.sku}</div>`
                       : ""
                   }
                   ${
                     item.selectedVariants && Object.keys(item.selectedVariants).length > 0
-                      ? `<div style="font-size: 11px; color: #64748b; margin-top: 2px;">${Object.entries(
+                      ? html`<div style="font-size: 11px; color: #64748b; margin-top: 2px;">${Object.entries(
                           item.selectedVariants
                         )
                           .map(([k, v]) => `${k}: ${v}`)
@@ -213,8 +208,7 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
                 </td>
               </tr>
             `
-              )
-              .join("")}
+              )}
           </tbody>
         </table>
       </div>
@@ -235,7 +229,7 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
 
           ${
             pricing?.shippingCharge
-              ? `
+              ? html`
           <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: #475569;">
             <span>Shipping:</span>
             <span style="font-weight: 600; color: #0f172a;">${formatCurrency(pricing.shippingCharge)}</span>
@@ -246,7 +240,7 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
 
           ${
             pricing?.tax && pricing.tax > 0
-              ? `
+              ? html`
           <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: #475569;">
             <span>Tax:</span>
             <span style="font-weight: 600; color: #0f172a;">${formatCurrency(pricing.tax)}</span>
@@ -257,7 +251,7 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
 
           ${
             pricing?.discount && pricing.discount > 0
-              ? `
+              ? html`
           <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: #16a34a;">
             <span>Discount (${order?.coupon?.code || "Coupon"}):</span>
             <span style="font-weight: 600;">-${formatCurrency(pricing.discount)}</span>
@@ -286,7 +280,7 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
       <!-- Customer Note if present -->
       ${
         order?.customerNote
-          ? `
+          ? html`
       <div style="
         background: #f1f5f9;
         border-left: 4px solid #f97316;
@@ -311,35 +305,70 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
         font-size: 12px;
       ">
         <p style="margin: 0; font-weight: 600; color: #475569;">
-          Thank you for ordering with ${shopName}!
+          Thank you for ordering with ${shop.name}!
         </p>
         <p style="margin: 4px 0 0 0;">
-          ${[
-            shop.phone && `For support or order inquiries, call or WhatsApp us at <strong>${escapeHtml(shop.phone)}</strong>`,
-            shop.website && `Visit us at <strong>${escapeHtml(shop.website)}</strong>`,
-          ].filter(Boolean).join(" • ")}
+          ${shop.phone && html`For support or order inquiries, call or WhatsApp us at <strong>${shop.phone}</strong>`}
+          ${shop.phone && shop.website && " • "}
+          ${shop.website && html`Visit us at <strong>${shop.website}</strong>`}
         </p>
       </div>
     </div>
   `;
 
-  invoiceElement.style.position = "absolute";
-  invoiceElement.style.left = "-9999px";
-  invoiceElement.style.top = "0";
-  document.body.appendChild(invoiceElement);
+}
 
+/**
+ * An empty page of its own to draw the invoice in. html2canvas stops at the `lab()` colours
+ * of the shop's stylesheet, which reach every element of the shop's own page. Nothing in it
+ * can run a script either.
+ */
+async function openBlankPage() {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-same-origin");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = `position:fixed;top:0;left:-9999px;width:${INVOICE_WIDTH}px;height:1200px;border:0`;
+  const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+  frame.srcdoc = "<!doctype html><html><body style='margin:0;background:#ffffff'></body></html>";
+  document.body.appendChild(frame);
+  await loaded;
+  return frame;
+}
+
+/**
+ * html2canvas measures how high a letter stands with a tiny picture beside a text, on the
+ * shop's own page. There every picture is a block, and all text came out too low.
+ */
+function measurePicturesInline() {
+  const style = document.createElement("style");
+  style.textContent = 'body > div > img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] { display: inline !important }';
+  document.head.appendChild(style);
+  return style;
+}
+
+export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSettings | null) => {
+  const [{ default: JsPDF }, { default: html2canvas }] = await Promise.all([
+    import("jspdf"),
+    import("html2canvas"),
+  ]);
+
+  const frame = await openBlankPage();
+  const measuring = measurePicturesInline();
   try {
-    const canvas = await html2canvas(invoiceElement, {
+    const page = frame.contentDocument!.body;
+    page.innerHTML = invoiceHtml(order, settings).text;
+
+    const canvas = await html2canvas(page, {
       scale: 2,
       useCORS: true,
-      allowTaint: true,
       backgroundColor: "#ffffff",
-      width: 800,
-      height: invoiceElement.scrollHeight,
+      width: INVOICE_WIDTH,
+      windowWidth: INVOICE_WIDTH,
+      height: page.scrollHeight,
     });
 
     const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF("p", "mm", "a4");
+    const pdf = new JsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
 
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
@@ -359,10 +388,9 @@ export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSetti
       heightLeft -= pdfHeight;
     }
 
-    pdf.save(`${shop.fileName}-Invoice-${order?.invoiceNumber || "order"}.pdf`);
+    pdf.save(`${shopContact(settings).fileName}-Invoice-${order?.invoiceNumber || "order"}.pdf`);
   } finally {
-    if (document.body.contains(invoiceElement)) {
-      document.body.removeChild(invoiceElement);
-    }
+    measuring.remove();
+    frame.remove();
   }
 };

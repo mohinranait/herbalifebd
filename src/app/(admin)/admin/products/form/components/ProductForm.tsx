@@ -422,12 +422,8 @@ export default function ProductForm() {
         ...(data.isDropshipping ? {} : { resellerId: "", resellerCode: "" }),
       };
 
-      const brandVal = data.brand?.trim();
-      if (brandVal && brandVal !== "" && brandVal !== "undefined") {
-        payload.brand = brandVal;
-      } else {
-        delete payload.brand;
-      }
+      // An empty brand is sent too: it takes the brand off the product
+      payload.brand = data.brand?.trim() || "";
 
       let resUrl = "";
 
@@ -1074,7 +1070,8 @@ export default function ProductForm() {
                 render={({ field }) => (
                   <Select
                     value={field.value || "none"}
-                    onValueChange={(val) => field.onChange(val === "none" ? "" : val)}
+                    // The select also reports "" by itself while the brands load; that is no choice
+                    onValueChange={(val) => val && field.onChange(val === "none" ? "" : val)}
                     disabled={brandsLoading}
                   >
                     <SelectTrigger className="h-9 text-xs rounded-md w-full bg-white dark:bg-slate-900">

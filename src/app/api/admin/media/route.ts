@@ -7,7 +7,7 @@ import os from "os";
 import { v2 as cloudinary } from "cloudinary";
 import { applyCloudinaryConfig } from "@/lib/loudinary";
 import { db } from "@/prisma/db";
-import { getAuthUser } from "@/lib/authUser";
+import { getOptionalAuthUser } from "@/lib/authUser";
 
 export async function POST(request: NextRequest) {
   try {
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     await applyCloudinaryConfig();
-    const decoded = (await getAuthUser()) as { id: string; phone: string };
+    const decoded = await getOptionalAuthUser();
 
     const userId = decoded?.id;
     if (!userId) {
@@ -112,35 +112,5 @@ export async function GET(request: NextRequest) {
       { success: false, message: "Internal Server Error" },
       { status: 500 }
     );
-  }
-}
-
-export async function DELETE(req: NextRequest) {
-  try {
-    await applyCloudinaryConfig();
-    const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
-    if (!id) {
-      return NextResponse.json({ error: "ID is required" }, { status: 400 });
-    }
-
-    const media = await db.orm.public.Media.first({ id });
-    if (!media) {
-      return NextResponse.json({ error: "Media not found" }, { status: 404 });
-    }
-
-    await db.orm.public.Media.where({ id }).delete();
-
-    if (media?.public_id) {
-      await cloudinary.uploader.destroy(media.public_id);
-    }
-
-    return NextResponse.json({
-      message: "Media deleted successfully",
-      success: true,
-    });
-  } catch (error) {
-    console.error("Error deleting media:", error);
-    return NextResponse.json({ error: "Failed to delete media" }, { status: 500 });
   }
 }

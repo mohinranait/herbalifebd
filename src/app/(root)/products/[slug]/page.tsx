@@ -10,6 +10,9 @@ import {
   getProductQuestions,
   safe,
 } from '@/lib/storefront-data';
+import { getAppSetting } from '@/lib/get-app-setting';
+import { productJsonLd } from '@/lib/product-jsonld';
+import { shopContact } from '@/lib/shop-contact';
 import QueryHydrator from '@/providers/QueryHydrator';
 import { relatedProductsQuery } from './components/RelatedProducts';
 
@@ -90,13 +93,18 @@ const ProductDetails = async ({ params }: Props) => {
     void getProductList(relatedProductsQuery(product.categoryId)).catch(() => null);
   }
 
-  const [comments, questions] = await Promise.all([
+  const [settings, comments, questions] = await Promise.all([
+    getAppSetting(),
     safe(getProductComments(product.id), null),
     safe(getProductQuestions(product.id), null),
   ]);
 
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: productJsonLd(product, shopContact(settings).name) }}
+      />
       {/* Reviews and questions arrive inside the HTML: their tabs render at once */}
       <QueryHydrator
         entries={[

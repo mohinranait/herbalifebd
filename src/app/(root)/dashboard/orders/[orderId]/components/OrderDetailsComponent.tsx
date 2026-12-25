@@ -242,7 +242,7 @@ export default function OrderDetailsComponent({ orderId }: Props) {
             </CardHeader>
             <CardContent className="p-4 space-y-3">
               {order.items?.map((item, idx) => (
-                <OrderItem key={idx} item={item} />
+                <OrderItem key={idx} item={item} canReview={order.orderStatus === "DELIVERED"} />
               ))}
             </CardContent>
           </Card>

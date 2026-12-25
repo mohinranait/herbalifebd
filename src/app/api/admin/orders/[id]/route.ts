@@ -112,6 +112,7 @@ export async function PATCH(
           ...(statusChanges && orderStatus === "DELIVERED" ? { deliveredAt: new Date() } : {}),
           ...(statusChanges && orderStatus === "CANCELLED" ? { cancelledAt: new Date() } : {}),
           paymentStatus: payment?.status || order.paymentStatus,
+          ...(payment?.status === "PAID" && order.paymentStatus !== "PAID" ? { paidAt: new Date() } : {}),
           paymentMethod: payment?.method || order.paymentMethod,
           ...(courierName !== undefined ? { courierName } : {}),
           ...(trackingNumber !== undefined ? { trackingNumber } : {}),

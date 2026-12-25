@@ -13,6 +13,8 @@ export const TAG = {
   setting: "sf:setting",
   comments: "sf:comments",
   questions: "sf:questions",
+  faqs: "sf:faqs",
+  siteContent: "sf:site-content",
 } as const;
 
 // Next.js ignores a tag of more than 256 characters, and it has to fit in an HTTP header

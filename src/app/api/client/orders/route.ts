@@ -1,4 +1,4 @@
-import { AuthUser, getAuthUser } from "@/lib/authUser";
+import { getOptionalAuthUser } from "@/lib/authUser";
 import { db } from "@/prisma/db";
 import { formatOrderForUI } from "@/lib/order-utils";
 import { toCustomerOrder } from "@/lib/private-fields";
@@ -26,7 +26,7 @@ export interface IClientOrderListResponse {
 
 export async function GET(req: Request) {
   try {
-    const decoded = (await getAuthUser()) as AuthUser;
+    const decoded = await getOptionalAuthUser();
 
     const userId = decoded?.id;
     if (!userId) {

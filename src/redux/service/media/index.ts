@@ -30,9 +30,10 @@ export const mediaApi = baseApi.injectEndpoints({
     // }),
 
 
-    deleteMedia: builder.mutation({
-      query: (id) => ({
-        url: `/admin/media/${id}`,
+    /** Answers 409 with `usedIn` when the image is still shown somewhere, unless `force` is set. */
+    deleteMedia: builder.mutation<{ success: boolean }, { id: string; force?: boolean }>({
+      query: ({ id, force }) => ({
+        url: `/admin/media/${id}${force ? '?force=true' : ''}`,
         method: 'DELETE',
       }),
       invalidatesTags: ['media'],

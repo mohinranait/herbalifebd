@@ -1,94 +1,36 @@
-import { fetchData } from "@/lib/fetch-data";
 import { iconMap } from "@/lib/iconMap";
-import { ISiteContentResponse } from "@/redux/service/site-content/type";
+import { getShopTexts, safe } from "@/lib/storefront-data";
 import { Award } from "lucide-react";
 
+/** "Why choose us" of Admin → Site Content. */
 export default async function WhyChooseUs() {
-
-  const fetchsiteContent = await fetchData<ISiteContentResponse>({
-    api: "admin/site-content",
-    revalidate: 3000,
-  }, 1);
-
-  const siteContent = fetchsiteContent?.data;
-  const data = siteContent?.whyChooseUs;
-
-  const features = data?.items || [];
-
-  
-
+  const texts = await safe(getShopTexts(), null);
+  const whyChooseUs = texts?.whyChooseUs;
+  if (!whyChooseUs) return null;
 
   return (
-    <section className="bg-muted/40 py-6 lg:py-16">
-
-      <div className="container px-4 lg:px-0 mx-auto">
-
-        <div className="text-center mb-6 lg:mb-14">
-
-          <p className="text-primary font-semibold">
-            {data?.title}
-          </p>
-
-
-          <h2 className=" text-2xl lg:text-4xl font-bold mt-3">
-            {data?.heading}
-          </h2>
-
+    <section className="py-6 lg:py-12">
+      <div className="container mx-auto px-4">
+        <div className="mb-6 text-center lg:mb-10">
+          <p className="font-semibold text-brand">{whyChooseUs.title}</p>
+          <h2 className="mt-2 text-2xl font-bold text-slate-800 lg:text-3xl">{whyChooseUs.heading}</h2>
         </div>
 
-
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
-
-          {features.map((item,idx) => {
-            const Icon = iconMap[item?.icon] ;
-
-            
-
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+          {whyChooseUs.items.map((item, i) => {
+            const Icon = iconMap[item.icon] ?? Award;
             return (
-              <div
-                key={idx}
-                className="
-                  bg-white
-                  rounded-xl
-                  p-6
-                  border
-                  hover:shadow
-                  transition
-                "
-              >
-
-                <div className="
-                    w-14 h-14 rounded-full 
-                    bg-primary/10 
-                    flex items-center justify-center 
-                    mb-5
-                ">
-                  {
-                    item?.icon ? 
-                    <Icon className="text-primary" />: <Award className="text-primary" />
-                  }
+              <div key={i} className="rounded-xl border border-slate-200 bg-white p-6">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light text-brand">
+                  <Icon />
                 </div>
-
-
-                <h3 className="font-bold text-lg mb-3">
-                  {item?.title}
-                </h3>
-
-
-                <p className="text-muted-foreground">
-                  {item?.description}
-                </p>
-
-
+                <h3 className="mb-2 font-bold text-slate-800">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-slate-600">{item.description}</p>
               </div>
             );
           })}
-
         </div>
-
-
       </div>
-
     </section>
   );
 }

@@ -4,8 +4,13 @@ import Categories from './components/categories';
 import SectionHeader from '@/components/shared/SectionHeader';
 import TopSelling from './components/TopSelling';
 import NewProducts from './components/NewProducts';
+import OfferProducts from './components/OfferProducts';
+import FeatureProducts from './components/FeatureProducts';
 import AllProducts from './components/AllProducts';
 import BrandsSection from './components/BrandsSection';
+import WhyChooseUs from './components/WhyChooseUs';
+import CompanyIntroduction from './components/CompanyIntroduction';
+import FaqSection from './components/FaqComponent';
 import { getAppSetting } from '@/lib/get-app-setting';
 import { Suspense } from 'react';
 import ProductsSkeleton from './components/ProductsSkeleton';
@@ -37,6 +42,8 @@ const HomePage = async () => {
     safe(getBrandList(30), null),
   ]);
   const enableCategory = appSetting?.layouts?.categorySection || 1;
+  // The switches of Admin → Settings → Features; a section is on until it is switched off
+  const features = appSetting?.features;
 
   return (
     <div className="bg-[#f8fafc] min-h-screen  space-y-4 md:space-y-6">
@@ -56,7 +63,7 @@ const HomePage = async () => {
       {enableCategory === 1 ? <SliderCategories /> : <Categories />}
 
       {/* 3. বেস্ট সেলিং প্রডাক্ট Section */}
-      <section className="py-4 md:py-6">
+      {features?.bestSelling !== false && <section className="py-4 md:py-6">
         <SectionHeader
           title="বেস্ট সেলিং প্রডাক্ট"
           titleKey="best-selling-title"
@@ -68,10 +75,10 @@ const HomePage = async () => {
         <Suspense fallback={<ProductsSkeleton />}>
           <TopSelling />
         </Suspense>
-      </section>
+      </section>}
 
       {/* 4. শপে নতুন এসেছে Section */}
-      <section className="py-4 md:py-6">
+      {features?.latestSection !== false && <section className="py-4 md:py-6">
         <SectionHeader
           title="শপে নতুন এসেছে"
           titleKey="shop-new-asca"
@@ -82,7 +89,11 @@ const HomePage = async () => {
         <Suspense fallback={<HorizontalProductsSkeleton />}>
           <NewProducts />
         </Suspense>
-      </section>
+      </section>}
+
+      {/* Offers and featured products: only while there are some */}
+      {features?.offerSection !== false && <Suspense><OfferProducts /></Suspense>}
+      {features?.featureSection !== false && <Suspense><FeatureProducts /></Suspense>}
 
       {/* 5. সকল প্রডাক্ট Section */}
       <section className="py-4 md:py-6">
@@ -101,6 +112,11 @@ const HomePage = async () => {
 
       {/* 6. ব্র্যান্ড সমূহ Section */}
       <BrandsSection />
+
+      {/* 7. The texts of Admin → Site Content and Admin → FAQ */}
+      {features?.whyChooseUs !== false && <Suspense><WhyChooseUs /></Suspense>}
+      {features?.aboutCompany !== false && <Suspense><CompanyIntroduction /></Suspense>}
+      {features?.faq !== false && <Suspense><FaqSection /></Suspense>}
     </div>
   );
 };

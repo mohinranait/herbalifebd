@@ -2,6 +2,7 @@ import mongo from "@prisma/orm-mongo/runtime";
 import { contractFromJson } from "@prisma/orm-mongo/static";
 import { ObjectId } from "@prisma/orm-mongo/bson";
 import type { OrmFieldAccessor } from "@/lib/orm-types";
+import { forgetAccounts } from "@/lib/account-cache";
 import { TAG, commentsTag, productTag, questionsTag } from "@/lib/cache-tags";
 import {
   MongoFieldFilter,
@@ -175,6 +176,8 @@ const CACHE_RULES: Record<string, CacheRule> = {
   sliders: { expire: [TAG.sliders] },
   app_settings: { expire: [TAG.setting] },
   comments: { row: (c) => (c.productId ? commentsTag(c.productId) : null), anyRow: TAG.comments },
+  faqs: { expire: [TAG.faqs] },
+  site_contents: { expire: [TAG.siteContent] },
   product_questions: { row: (q) => (q.productId ? questionsTag(q.productId) : null), anyRow: TAG.questions },
 };
 
@@ -205,6 +208,8 @@ async function clearCacheTags(expire: string[], refresh: string[]) {
 export const expireProductPages = (...slugs: unknown[]) => clearCacheTags(slugs.filter(Boolean).map(productTag), []);
 
 async function clearStorefrontCache(collName: string, method: string, data: unknown, result: unknown) {
+  if (collName === "users") forgetAccounts();
+
   const rule = CACHE_RULES[collName];
   if (!rule) return;
   const { expire = [], refresh = [], row, anyRow } = rule;
@@ -261,6 +266,7 @@ function fieldOperators(field: string) {
       MongoFieldFilter.of(field, "$regex", likeToRegExp(pattern, "i") as unknown as MongoFilterValue),
     contains: (value: string) =>
       MongoFieldFilter.of(field, "$regex", new RegExp(escapeRegExp(value), "i") as unknown as MongoFilterValue),
+    matches: (pattern: RegExp) => MongoFieldFilter.of(field, "$regex", pattern as unknown as MongoFilterValue),
     // sorting
     asc: () => ({ [field]: 1 as const }),
     desc: () => ({ [field]: -1 as const }),

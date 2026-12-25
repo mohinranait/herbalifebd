@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { toast } from "sonner";
+import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 import { useCreateCommentMutation,  useGetCommentByProductIdQuery, useUpdateCommentMutation } from "@/redux/service/comments";
 
 export type TRatingModal = {
@@ -61,18 +62,15 @@ const CommentModal = () => {
 
       if (comments && comments?.length > 0) {
         // Update existing comment
-        await updateComment({payload: reviewData,id: comments[0].id});
-        toast.success("Review updated successfully!");
+        await updateComment({payload: reviewData,id: comments[0].id}).unwrap();
       } else {
-        await placeNewComment(reviewData);
-        toast.success("Review submitted successfully!");
+        await placeNewComment(reviewData).unwrap();
       }
+      toast.success("ধন্যবাদ! যাচাইয়ের পর আপনার রিভিউটি দেখানো হবে।");
       // Reset form
       handleClose();
     } catch (error) {
-      console.error("Failed to submit review:", error);
-    } finally {
-      
+      handleErrors(error as ErrorResponse);
     }
   };
 

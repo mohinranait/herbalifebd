@@ -13,9 +13,11 @@ import { PRODUCT_IMG } from "@/lib/default-import";
 
 interface OrderItemProps {
   item: IOrderItem;
+  /** The goods have arrived: only then can they be reviewed */
+  canReview: boolean;
 }
 
-const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
+const OrderItem: React.FC<OrderItemProps> = ({ item, canReview }) => {
   const dispatch = useAppDispatch();
   const unitPrice = item.salePrice || item.price || 0;
   const itemTotal = unitPrice * item.quantity;
@@ -90,7 +92,7 @@ const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
           </p>
         </div>
 
-        <Button
+        {canReview && <Button
           onClick={handleOpenReview}
           type="button"
           size="sm"
@@ -99,7 +101,7 @@ const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
         >
           <MessageSquarePlus className="w-3.5 h-3.5 text-brand" />
           <span>মতামত</span>
-        </Button>
+        </Button>}
       </div>
     </div>
   );

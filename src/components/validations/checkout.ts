@@ -1,9 +1,11 @@
 import z from "zod";
+import { PHONE_MESSAGE, normalizePhone } from "@/lib/phone";
+import { isTransactionId, TRANSACTION_ID_MESSAGE } from "@/lib/transaction-id";
 
 export const checkoutSchema = z.object({
   shippingAddress: z.object({
     fullName: z.string().min(1, "Name is required"),
-    phone: z.string().min(1, "Phone is required"),
+    phone: z.string().refine((value) => normalizePhone(value) !== null, PHONE_MESSAGE),
     address: z.string().min(1, "Address is required"),
     postalCode: z.string().optional().nullable()
   }),
@@ -20,17 +22,11 @@ export const checkoutSchema = z.object({
   deliveryCharge: z.coerce.number().optional().nullable(),
   customerNote: z.string().optional(),
 }).superRefine((data, ctx) => {
-  const method = data.payment.method;
-  const txId = data.payment.transactionId;
-
-
-  if ((method === "BKASH" || method === "NAGAD") && 
-      (!txId || typeof txId === "string" && txId.trim() === "")) {
-    
+  if (data.payment.method !== "COD" && !isTransactionId(data.payment.transactionId)) {
     ctx.addIssue({
       path: ["payment", "transactionId"],
       code: "custom",
-      message: `Transaction ID is required for ${method} payment`,
+      message: TRANSACTION_ID_MESSAGE,
     });
   }
 });

@@ -3,6 +3,7 @@ import { computeEffectivePrice } from "@/lib/pricing";
 import { priceOrNull, wholeNumber } from "@/lib/product-input";
 import { measurementColumns } from "@/lib/product-measurements";
 import { productSlug } from "@/lib/slug";
+import { savedSku, skuProblem } from "@/lib/variation-skus";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -55,6 +56,12 @@ export async function POST(req: Request) {
       );
     }
 
+    const problem =
+      productType === "variant" && Array.isArray(variations) ? await skuProblem(variations) : null;
+    if (problem) {
+      return NextResponse.json({ success: false, error: problem }, { status: 409 });
+    }
+
     const newProduct = await db.orm.public.Product.create({
       name: body.name,
       slug,
@@ -105,7 +112,7 @@ export async function POST(req: Request) {
             offerPriceFixed: v.offerPriceFixed ? parseFloat(v.offerPriceFixed) : null,
             offerPriceParcent: v.offerPriceParcent ? parseFloat(v.offerPriceParcent) : null,
             costPrice: priceOrNull(v.costPrice),
-            sku: v.sku || null,
+            sku: savedSku(v),
             barcode: v.barcode || null,
             stock: wholeNumber(v.stock),
             lowStockAlert: v.lowStockAlert ? parseInt(v.lowStockAlert) : 5,

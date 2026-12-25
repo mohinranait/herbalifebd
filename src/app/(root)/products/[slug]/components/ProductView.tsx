@@ -526,26 +526,30 @@ const ProductView = ({ product, preview = false }: Props) => {
 
         {/* Ratings, Questions & Wishlist Bar */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm text-slate-500 py-1">
-          <div className="flex items-center text-amber-400 gap-0.5">
-            {[...Array(5)].map((_, i) => (
-              <Star
-                key={i}
-                className={`w-3.5 h-3.5 ${
-                  i < Math.floor(product.ratingsAverage || 5)
-                    ? 'fill-amber-400 text-amber-400'
-                    : 'fill-slate-200 text-slate-300'
-                }`}
-              />
-            ))}
-          </div>
+          {product.totalReviews && product.ratingsAverage ? (
+            <>
+              <div className="flex items-center text-amber-400 gap-0.5">
+                {[...Array(5)].map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-3.5 h-3.5 ${
+                      i < Math.floor(product.ratingsAverage || 0)
+                        ? 'fill-amber-400 text-amber-400'
+                        : 'fill-slate-200 text-slate-300'
+                    }`}
+                  />
+                ))}
+              </div>
 
-          <span className="font-semibold text-slate-700">
-            {product.ratingsAverage ? product.ratingsAverage.toFixed(1) : '5.0'}
-          </span>
+              <span className="font-semibold text-slate-700">{product.ratingsAverage.toFixed(1)}</span>
 
-          <span className="text-slate-300">|</span>
+              <span className="text-slate-300">|</span>
 
-          <span>{product.totalReviews || 0} রেটিং</span>
+              <span>{product.totalReviews} রেটিং</span>
+            </>
+          ) : (
+            <span>এখনো কোনো রিভিউ নেই</span>
+          )}
 
           <span className="text-slate-300">|</span>
 
@@ -1016,7 +1020,7 @@ const ProductView = ({ product, preview = false }: Props) => {
                     question: qText.trim(),
                   }).unwrap();
                   setQText('');
-                  toast.success('আপনার প্রশ্নটি জমা দেওয়া হয়েছে!');
+                  toast.success('আপনার প্রশ্নটি জমা হয়েছে। উত্তর দেওয়া হলে এখানে দেখতে পাবেন।');
                 } catch (err: unknown) {
                   const msg =
                     (err as { data?: { message?: string } })?.data?.message ||
@@ -1033,6 +1037,7 @@ const ProductView = ({ product, preview = false }: Props) => {
                   value={qName || user?.name || ''}
                   onChange={(e) => setQName(e.target.value)}
                   placeholder="আপনার নাম *"
+                  maxLength={60}
                   className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-brand"
                 />
                 <input
@@ -1040,6 +1045,7 @@ const ProductView = ({ product, preview = false }: Props) => {
                   value={qPhone || user?.phone || ''}
                   onChange={(e) => setQPhone(e.target.value)}
                   placeholder="মোবাইল নম্বর (ঐচ্ছিক)"
+                  maxLength={20}
                   className="h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-brand"
                 />
               </div>
@@ -1047,6 +1053,7 @@ const ProductView = ({ product, preview = false }: Props) => {
                 value={qText}
                 onChange={(e) => setQText(e.target.value)}
                 placeholder="এই পণ্যটি সম্পর্কে আপনার প্রশ্ন লিখুন..."
+                maxLength={1000}
                 rows={2}
                 className="w-full p-3 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-brand"
               />

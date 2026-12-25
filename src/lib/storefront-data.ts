@@ -9,6 +9,8 @@ import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/exec
 import { ICategory } from "@/redux/service/categories/type";
 import { IBrand } from "@/redux/service/brand/type";
 import { ISlider } from "@/redux/service/sliders/type";
+import { IFaq } from "@/redux/service/faqs/type";
+import { ICompanyIntroduction, IWhyChooseUs } from "@/redux/service/site-content/type";
 import {
   IProduct,
   IProductCategoryRef,
@@ -107,6 +109,7 @@ type QueryFieldExpr = {
   asc: () => unknown;
   desc: () => unknown;
   contains: (value: unknown) => unknown;
+  matches: (pattern: RegExp) => unknown;
   in: (values: unknown[]) => unknown;
   gt: (value: unknown) => unknown;
   gte: (value: unknown) => unknown;
@@ -348,6 +351,57 @@ export const getBrandList = cached(
 );
 
 /* -------------------------------------------------------------------------- */
+/*                         FAQs and the texts of the shop                      */
+/* -------------------------------------------------------------------------- */
+
+/** The questions switched on in Admin → FAQ, in the order set there. */
+export const getFaqList = cached("faqs", [TAG.faqs], async (): Promise<Array<Pick<IFaq, "id" | "title" | "contents">>> => {
+  const faqs = (await db.orm.public.Faq.where({ status: true })
+    .orderBy([(f: QueryFilterRecord) => f.priority.asc(), (f: QueryFilterRecord) => f.createdAt.desc()])
+    .all()) as IFaq[];
+
+  return plain(faqs.map(({ id, title, contents }) => ({ id, title, contents })));
+});
+
+export interface IShopTexts {
+  company: { title: string; heading: string; paragraphs: string[]; image: string; buttonText: string; buttonLink: string } | null;
+  whyChooseUs: IWhyChooseUs | null;
+}
+
+/** The texts of Admin → Site Content. A part nobody has written yet is null, so it is not shown. */
+export const getShopTexts = cached("shop-texts", [TAG.siteContent], async (): Promise<IShopTexts> => {
+  const content = (await db.orm.public.SiteContent.first()) as {
+    // The first version saved one description, and the image as a plain address
+    companyIntroduction?: Partial<ICompanyIntroduction> & { description?: string; image?: { url?: string } | string };
+    whyChooseUs?: Partial<IWhyChooseUs>;
+  } | null;
+
+  const company = content?.companyIntroduction;
+  const paragraphs = [company?.description1 || company?.description, company?.description2].filter(
+    (text): text is string => Boolean(text?.trim())
+  );
+  const image = company?.image as { url?: string } | string | undefined;
+  const why = content?.whyChooseUs;
+
+  return plain({
+    company:
+      paragraphs.length > 0
+        ? {
+            title: company?.title || "",
+            heading: company?.heading || "",
+            paragraphs,
+            image: (typeof image === "string" ? image : image?.url) || "",
+            buttonText: company?.buttonText || "",
+            buttonLink: company?.buttonLink || "",
+          }
+        : null,
+    whyChooseUs: why?.items?.length
+      ? { title: why.title || "", heading: why.heading || "", items: why.items }
+      : null,
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /*                                Product lists                                */
 /* -------------------------------------------------------------------------- */
 
@@ -429,6 +483,71 @@ async function loadCards(query: PrismaCollectionQuery, page: number, limit: numb
   return plain(rows);
 }
 
+/* -------------------------------------------------------------------------- */
+/*                                Product search                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Each word of a search as a regular expression. The letters য়, ড় and ঢ় can be typed as one
+ * character or as two that look the same: both are found.
+ */
+function searchWords(search: string): string[] {
+  const words = search.slice(0, 100).toLowerCase().normalize("NFC").split(/\s+/).filter(Boolean);
+  const oneCharacter: Record<string, string> = { "\u09AF": "\u09DF", "\u09A1": "\u09DC", "\u09A2": "\u09DD" };
+  return [...new Set(words)].slice(0, 6).map((word) =>
+    word
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/([\u09AF\u09A1\u09A2])\u09BC/g, (two, letter) => `(?:${two}|${oneCharacter[letter]})`)
+  );
+}
+
+const countWordsIn = (text: string | null | undefined, words: string[]) =>
+  words.filter((word) => new RegExp(word, "i").test(text || "")).length;
+
+/**
+ * The products in which every word of the search is found somewhere: in the name, the
+ * descriptions, the tags, or the name of the category or the brand.
+ */
+async function searchFilter(words: string[]) {
+  const [categories, brands] = await Promise.all([getCategoryIndex(), getBrandIndex()]);
+
+  const perWord = await Promise.all(
+    words.map(async (word) => {
+      const named = categories.filter((c) => countWordsIn(c.name, [word]) > 0);
+      const withChildren = await Promise.all(named.map((c) => getDescendantCategoryIds(String(c.id))));
+      return {
+        word: new RegExp(word, "i"),
+        // The description is HTML: a word inside a tag ("strong", an image address) does not count
+        inHtml: new RegExp(`${word}(?![^<>]*>)`, "i"),
+        categoryIds: withChildren.flat(),
+        brandIds: brands.filter((b) => countWordsIn(b.name, [word]) > 0).map((b) => String(b.id)),
+      };
+    })
+  );
+
+  return (p: QueryFilterRecord) =>
+    p.$and(
+      ...perWord.map(({ word, inHtml, categoryIds, brandIds }) =>
+        p.$or(
+          p.name.matches(word),
+          p.shortDescription.matches(word),
+          p.tags.matches(word),
+          p.description.matches(inHtml),
+          ...(categoryIds.length > 0 ? [p.categoryId.in(categoryIds)] : []),
+          ...(brandIds.length > 0 ? [p.brandId.in(brandIds)] : [])
+        )
+      )
+    );
+}
+
+/** The products with a variation whose SKU contains the search. */
+async function productIdsBySku(search: string): Promise<string[]> {
+  const rows = (await db.orm.public.ProductVariation.where((v: QueryFilterRecord) => v.sku.contains(search))
+    .select("productId")
+    .all()) as Array<{ productId: string }>;
+  return [...new Set(rows.map((row) => String(row.productId)))];
+}
+
 async function queryProductList(key: string): Promise<IStorefrontListResponse<IProduct>> {
   const params: ProductListParams = JSON.parse(key);
   const page = params.page || 1;
@@ -438,7 +557,7 @@ async function queryProductList(key: string): Promise<IStorefrontListResponse<IP
   let query: PrismaCollectionQuery = activeProducts();
 
   if (params.search) {
-    query = query.where((p: QueryFilterRecord) => p.name.contains(params.search));
+    query = query.where(await searchFilter(searchWords(params.search)));
   }
 
   const newest = (p: QueryFilterRecord) => p.createdAt.desc();
@@ -588,9 +707,6 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
   if (params.minRating !== null) {
     query = query.where((p: QueryFilterRecord) => p.ratingsAverage.gte(params.minRating));
   }
-  if (params.search) {
-    query = query.where((p: QueryFilterRecord) => p.name.contains(params.search));
-  }
 
   const needsPriceEvaluation =
     params.minPrice !== null ||
@@ -598,14 +714,14 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
     params.sort === "price_asc" ||
     params.sort === "price_desc";
 
-  // Evaluate prices via lightweight projection, then hydrate full cards ONLY for the current page IDs
-  if (needsPriceEvaluation) {
-    const candidates = (await query
-      .select("id", "price", "discountPrice", "discountParcent", "effectivePrice", "productType", "ratingsAverage", "totalSold", "createdAt")
-      .include("variations", (v: PrismaCollectionQuery) => v.all())
-      .orderBy((p: QueryFilterRecord) => p.createdAt.desc())
-      .all()) as Array<{
+  // Prices, and how well a product fits the search, cannot be sorted by the database: they are
+  // worked out on a light version of every match, and only the products of this page are
+  // loaded in full
+  if (needsPriceEvaluation || params.search) {
+    type Candidate = {
       id: string;
+      name?: string | null;
+      isFeatured?: boolean | null;
       price?: number | null;
       discountPrice?: number | null;
       discountParcent?: number | null;
@@ -614,12 +730,37 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
       ratingsAverage?: number | null;
       totalSold?: number | null;
       variations?: Array<{ price?: number | null; offerPriceFixed?: number | null; offerPriceParcent?: number | null }>;
-    }>;
+    };
+    const loadCandidates = (matches: PrismaCollectionQuery) => {
+      const light = matches
+        .select("id", "name", "isFeatured", "price", "discountPrice", "discountParcent", "effectivePrice", "productType", "ratingsAverage", "totalSold", "createdAt")
+        .orderBy((p: QueryFilterRecord) => p.createdAt.desc());
+      return (
+        needsPriceEvaluation ? light.include("variations", (v: PrismaCollectionQuery) => v.all()) : light
+      ).all() as Promise<Candidate[]>;
+    };
 
-    const matched: Array<{ id: string; effectivePrice: number; ratingsAverage: number; totalSold: number }> = [];
+    const words = params.search ? searchWords(params.search) : [];
+    let candidates: Candidate[];
+    let skuIds = new Set<string>();
+    if (params.search) {
+      const inText = await searchFilter(words);
+      const [found, bySku] = await Promise.all([loadCandidates(query.where(inText)), productIdsBySku(params.search)]);
+      candidates = found;
+      skuIds = new Set(bySku);
+      const known = new Set(found.map((row) => String(row.id)));
+      if (bySku.some((id) => !known.has(id))) {
+        candidates = await loadCandidates(query.where((p: QueryFilterRecord) => p.$or(inText(p), p.id.in(bySku))));
+      }
+    } else {
+      candidates = await loadCandidates(query);
+    }
+
+    const matched: Array<{ id: string; effectivePrice: number; ratingsAverage: number; totalSold: number; fit: number }> = [];
     for (const row of candidates) {
-      const effectivePrice =
-        row.effectivePrice !== null && row.effectivePrice !== undefined
+      const effectivePrice = !needsPriceEvaluation
+        ? 0
+        : row.effectivePrice !== null && row.effectivePrice !== undefined
           ? Number(row.effectivePrice)
           : getEffectiveProductPrice(row as IProduct);
       if (params.minPrice !== null && effectivePrice < params.minPrice) continue;
@@ -629,6 +770,8 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
         effectivePrice,
         ratingsAverage: Number(row.ratingsAverage) || 0,
         totalSold: Number(row.totalSold) || 0,
+        // The SKU first, then the most words in the name; a featured product before its equals
+        fit: (skuIds.has(String(row.id)) ? 100 : countWordsIn(row.name, words) * 2) + (row.isFeatured ? 1 : 0),
       });
     }
 
@@ -640,6 +783,8 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
       matched.sort((a, b) => b.ratingsAverage - a.ratingsAverage);
     } else if (params.sort === "bestselling") {
       matched.sort((a, b) => b.totalSold - a.totalSold);
+    } else if (params.sort !== "newest") {
+      matched.sort((a, b) => b.fit - a.fit);
     }
 
     const total = matched.length;
@@ -804,6 +949,19 @@ export const getProductBySlug = cached(
       .first()) as IProduct | null;
 
     return product ? plain(toPublicProduct(product)) : null;
+  }
+);
+
+/** The address of every product on sale, for the sitemap. */
+export const getProductPages = cached(
+  "product-pages",
+  [TAG.productsLater],
+  async (): Promise<Array<{ slug: string; updatedAt: string }>> => {
+    const rows = (await activeProducts()
+      .select("slug", "updatedAt")
+      .orderBy((p: QueryFilterRecord) => p.createdAt.desc())
+      .all()) as Array<{ slug: string; updatedAt: string }>;
+    return plain(rows.map(({ slug, updatedAt }) => ({ slug, updatedAt })));
   }
 );
 

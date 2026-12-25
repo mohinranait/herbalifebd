@@ -1,23 +1,8 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { jwtVerify } from 'jose'
-import { JWT_SECRET } from './lib/envSecret';
+import { userOfToken } from './lib/authUser';
 
-const jwtSecret = JWT_SECRET as string;
-
-type TokenPayload = { id?: string; phone?: string; role?: string };
-
-async function readToken(request: NextRequest): Promise<TokenPayload | null> {
-  const token = request.cookies.get('access_token')?.value;
-  if (!token) return null;
-
-  try {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(jwtSecret));
-    return payload as TokenPayload;
-  } catch {
-    return null;
-  }
-}
+const currentUser = (request: NextRequest) => userOfToken(request.cookies.get('access_token')?.value);
 
 /* -------------------------------------------------------------------------- */
 /*                              /api/admin access                             */
@@ -60,7 +45,14 @@ async function guardAdminApi(request: NextRequest) {
 
   if (access === 'public') return NextResponse.next();
 
-  const user = await readToken(request);
+  let user;
+  try {
+    user = await currentUser(request);
+  } catch (error) {
+    // Not a 401: the admin is still logged in, the database just did not answer
+    console.error('Login check failed:', error);
+    return NextResponse.json({ success: false, message: 'The database did not answer. Please try again.' }, { status: 503 });
+  }
   if (!user) return deny(401);
   if (user.role === 'Admin') return NextResponse.next();
   if (access === 'auth') return NextResponse.next();
@@ -70,20 +62,28 @@ async function guardAdminApi(request: NextRequest) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                 Middleware                                 */
+/*                                   Proxy                                    */
 /* -------------------------------------------------------------------------- */
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith('/api/admin')) {
     return guardAdminApi(request);
   }
 
-  const user = await readToken(request);
+  let user;
+  try {
+    user = await currentUser(request);
+  } catch {
+    // The database did not answer. The page itself holds no data: it says so when it asks for it
+    return NextResponse.next();
+  }
 
   if (!user) {
-    return NextResponse.redirect(new URL('/user-auth', request.url))
+    const response = NextResponse.redirect(new URL('/user-auth', request.url));
+    response.cookies.delete('access_token'); // expired, or of a user who is banned
+    return response;
   }
 
   // Protect admin route

@@ -1,4 +1,5 @@
 import { db } from "@/prisma/db";
+import type { OrmFieldAccessor } from "@/lib/orm-types";
 import { acc } from "@prisma/orm-mongo/query-builder";
 import { ObjectId } from "@prisma/orm-mongo/bson";
 import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
@@ -8,6 +9,23 @@ export function normalizeRating(value: unknown, fallback = 5): number {
   const rating = Math.round(Number(value));
   if (!Number.isFinite(rating)) return fallback;
   return Math.min(5, Math.max(1, rating));
+}
+
+/** The longest review, as the review form allows it. */
+export const MAX_REVIEW_LENGTH = 500;
+
+/** Only someone who received a product may review it. */
+export async function hasReceivedProduct(userId: string, productId: string): Promise<boolean> {
+  const orders = (await db.orm.public.Order.where({ userId, orderStatus: "DELIVERED" })
+    .where((o: OrmFieldAccessor) => o.isDeleted.ne(true))
+    .select("id")
+    .all()) as Array<{ id: string }>;
+  if (orders.length === 0) return false;
+
+  const item = await db.orm.public.OrderItem.where({ productId })
+    .where((i: OrmFieldAccessor) => i.orderId.in(orders.map((order) => String(order.id))))
+    .first();
+  return Boolean(item);
 }
 
 /** Recomputes a product's average rating and review count via MongoDB aggregation. */

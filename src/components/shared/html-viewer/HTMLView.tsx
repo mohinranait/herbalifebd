@@ -9,6 +9,8 @@ type Props = {
 const ViewHTML = ({ htmlText, className, ...props }:Props) => {
   const cleanHtml = htmlText
     .replace(/style="[^"]*"/g, "")
+    // The editor saves many spaces as &nbsp;, which would make lines break inside words
+    .replace(/&nbsp;|\u00a0/g, " ")
     // Pictures further down the text load when the visitor gets there
     .replace(/<img (?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async" ') as string | TrustedHTML;
 

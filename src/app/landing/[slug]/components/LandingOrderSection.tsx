@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Loader2, Minus, Plus } from 'lucide-react';
 import { CURRENCY } from '@/lib/envSecret';
+import { normalizePhone } from '@/lib/phone';
 import { computeEffectivePrice } from '@/lib/pricing';
 import { IProduct, IProductVariant } from '@/redux/service/products/type';
 import { ICartItem, IOutOfStockResponse, IPriceChangedResponse } from '@/redux/service/orders/type';
@@ -284,11 +285,8 @@ export default function LandingOrderSection({
       newErrors.fullName = 'আপনার সম্পূর্ণ নাম লিখুন';
     }
 
-    const cleanPhone = phone.trim().replace(/[^0-9]/g, '');
-    if (!cleanPhone) {
-      newErrors.phone = 'সঠিক মোবাইল নম্বর লিখুন';
-    } else if (cleanPhone.length < 11) {
-      newErrors.phone = 'মোবাইল নম্বরটি কমপক্ষে ১১ ডিজিটের হতে হবে';
+    if (!normalizePhone(phone)) {
+      newErrors.phone = 'সঠিক মোবাইল নম্বর লিখুন, ১১ ডিজিট (যেমন 01XXXXXXXXX)';
     }
 
     if (!address.trim()) {
@@ -368,7 +366,7 @@ export default function LandingOrderSection({
     const payload = {
       shippingAddress: {
         fullName: fullName.trim(),
-        phone: phone.trim(),
+        phone: normalizePhone(phone) ?? phone.trim(),
         address: address.trim(),
         postalCode: null,
       },
@@ -422,6 +420,10 @@ export default function LandingOrderSection({
         return;
       }
       console.error(err);
+      if ((err as { status?: number })?.status === 429 && answer?.message) {
+        toast.error(`${answer.message} অথবা কল করুন: ${shopPhone}`, { duration: 10000 });
+        return;
+      }
       toast.error(`অর্ডারটি পাঠানো যায়নি। আবার চেষ্টা করুন অথবা কল করুন: ${shopPhone}`);
     }
   };

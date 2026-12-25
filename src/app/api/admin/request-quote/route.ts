@@ -1,5 +1,6 @@
 import { db } from "@/prisma/db";
 import { parseReportDate } from "@/lib/profit-report";
+import { clientIp, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { trackServerEvent } from "@/lib/server-tracking";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -71,6 +72,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+
+    const attempt = takeAttempt([{ key: `quote:${clientIp(req)}`, max: 5, minutes: 10 }]);
+    if (attempt.retryMinutes) return tooManyAttempts(attempt.retryMinutes, "অনেকগুলো রিকোয়েস্ট পাঠানো হয়েছে।");
 
     const result = await db.orm.public.RequestQuote.create({
       productId: body.productId || null,

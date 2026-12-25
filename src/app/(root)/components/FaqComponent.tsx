@@ -1,27 +1,24 @@
-import FaqComponent from "@/components/shared/Faqs"
-import SectionHeader from "@/components/shared/SectionHeader"
+import Faqs from "@/components/shared/Faqs";
+import SectionHeader from "@/components/shared/SectionHeader";
+import { getFaqList, safe } from "@/lib/storefront-data";
 
+/** The first questions of Admin → FAQ. */
+export default async function FaqSection() {
+  const faqs = await safe(getFaqList(), []);
+  if (faqs.length === 0) return null;
 
-export const FaqPageComponent = () => {
   return (
-    <section className="relative py-10 bg-linear-to-br from-slate-50 via-white to-blue-50 overflow-hidden">
-      {/* Background decorations */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-linear-to-br from-blue-100 to-purple-100 rounded-full blur-3xl opacity-30"></div>
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-linear-to-br from-pink-100 to-orange-100 rounded-full blur-3xl opacity-30"></div>
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-linear-to-br from-indigo-100 to-cyan-100 rounded-full blur-3xl opacity-20"></div>
-      </div>
-
-      <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-16">
-          <SectionHeader className="mb-3" title="Frequently Asked Questions" description="Quick answers to common questions about our emergency patient
-              transport services." />
-         
-          <FaqComponent />
-        </div>
+    <section className="py-4 md:py-6">
+      <SectionHeader
+        title="সাধারণ কিছু প্রশ্ন"
+        titleKey="faq-section-title"
+        seeAllLink="/faqs"
+        seeAllText="সবগুলো দেখুন"
+        seeAllKey="see-all-text"
+      />
+      <div className="container mx-auto px-2 md:px-4">
+        <Faqs items={faqs.slice(0, 6)} />
       </div>
     </section>
-  )
+  );
 }
-
-export default FaqComponent

@@ -1,36 +1,15 @@
-import { getAuthUser } from "@/lib/authUser";
+import { UnauthorizedError, getAuthUser } from "@/lib/authUser";
+import { getErrorMessage } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    const decoded = await getAuthUser();
-    let decodedUser: { id: string; phone: string };
+    const { id } = await getAuthUser();
+    const user = await db.orm.public.User.first({ id });
+    if (!user) throw new UnauthorizedError("User not found");
 
-    if (
-      typeof decoded === "string" ||
-      !decoded ||
-      !("id" in decoded) ||
-      !("phone" in decoded)
-    ) {
-      return NextResponse.json(
-        { success: false, error: "Invalid token payload" },
-        { status: 401 }
-      );
-    } else {
-      decodedUser = { id: (decoded as any).id, phone: (decoded as any).phone };
-    }
-
-    const user = await db.orm.public.User.first({ id: decodedUser.id });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: "User not found" },
-        { status: 404 }
-      );
-    }
-
-    const { password: _, ...userWithoutPassword } = user as any;
+    const { password: _, ...userWithoutPassword } = user;
 
     return NextResponse.json({
       success: true,
@@ -38,11 +17,10 @@ export async function GET() {
       payload: userWithoutPassword,
     });
   } catch (err: unknown) {
-    const errorMessage =
-      err instanceof Error ? err.message : "An unknown error occurred";
+    // 401 logs the visitor out in the browser: only when they really are not logged in
     return NextResponse.json(
-      { success: false, error: errorMessage },
-      { status: 401 }
+      { success: false, error: getErrorMessage(err) },
+      { status: err instanceof UnauthorizedError ? 401 : 500 }
     );
   }
 }

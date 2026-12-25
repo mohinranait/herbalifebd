@@ -1,5 +1,6 @@
 import { db } from "@/prisma/db";
 import { getOptionalAuthUser } from "@/lib/authUser";
+import { clientIp, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -37,9 +38,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const productId = String(body.productId || "").trim();
-    const userName = String(body.userName || "").trim();
-    const userPhone = body.userPhone ? String(body.userPhone).trim() : null;
-    const question = String(body.question || "").trim();
+    const userName = String(body.userName || "").trim().slice(0, 60);
+    const userPhone = body.userPhone ? String(body.userPhone).trim().slice(0, 20) : null;
+    const question = String(body.question || "").trim().slice(0, 1000);
 
     if (!productId) {
       return NextResponse.json({ success: false, message: "Product ID is required" }, { status: 400 });
@@ -56,6 +57,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Product not found" }, { status: 404 });
     }
 
+    const attempt = takeAttempt([{ key: `question:${clientIp(req)}`, max: 5, minutes: 10 }]);
+    if (attempt.retryMinutes) return tooManyAttempts(attempt.retryMinutes, "অনেকগুলো প্রশ্ন পাঠানো হয়েছে।");
+
     const authUser = await getOptionalAuthUser();
 
     const created = await db.orm.public.ProductQuestion.create({
@@ -66,13 +70,14 @@ export async function POST(req: NextRequest) {
       question,
       answer: null,
       answeredAt: null,
-      isPublished: true,
+      // Anyone can write anything here: shown once the admin answers it
+      isPublished: false,
     });
 
     return NextResponse.json(
       {
         success: true,
-        message: "আপনার প্রশ্নটি সফলভাবে জমা হয়েছে!",
+        message: "আপনার প্রশ্নটি জমা হয়েছে। উত্তর দেওয়া হলে এখানে দেখতে পাবেন।",
         data: created,
       },
       { status: 201 }

@@ -132,6 +132,13 @@ function CheckoutPageContent() {
 
   const paymentMethod = watch("payment.method");
 
+  // Cash on delivery is chosen from the start, but the shop may not offer it
+  useEffect(() => {
+    if (paymentMethodss.length > 0 && !paymentMethodss.some((method) => method.value === paymentMethod)) {
+      setValue("payment.method", paymentMethodss[0].value);
+    }
+  }, [paymentMethodss, paymentMethod, setValue]);
+
   useEffect(() => {
     if (!trackedCheckoutRef.current && carts && carts.length > 0 && appSetting?.tracking) {
       trackedCheckoutRef.current = true;

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET, NODE_ENV } from "@/lib/envSecret";
 import { loginSchema } from "@/components/validations/auth.schema";
+import { clientIp, forgetAttempts, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { db } from "@/prisma/db";
 
 const jwtSecret = JWT_SECRET as string;
@@ -20,6 +21,20 @@ export async function POST(request: NextRequest) {
         { success: false, errors: result.error.flatten().fieldErrors },
         { status: 400 }
       );
+    }
+
+    // Guessing passwords: counted before the password is looked at, so that many guesses sent
+    // at the same moment count too. The limits per address and per phone are wide, because
+    // many customers of one mobile operator share an address.
+    const ip = clientIp(request);
+    const guessKey = `login:${ip}:${phone}`;
+    const attempt = takeAttempt([
+      { key: guessKey, max: 5, minutes: 15 },
+      { key: `login-ip:${ip}`, max: 40, minutes: 15 },
+      { key: `login-phone:${phone}`, max: 50, minutes: 60 },
+    ]);
+    if (attempt.retryMinutes) {
+      return tooManyAttempts(attempt.retryMinutes, "অনেকবার ভুল চেষ্টা হয়েছে।");
     }
 
     const userDoc = await db.orm.public.User.where({ phone }).first();
@@ -44,6 +59,9 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    attempt.undo();
+    forgetAttempts(guessKey);
 
     const { password: _, ...userWithoutPassword } = userDoc as any;
     const user = userWithoutPassword;

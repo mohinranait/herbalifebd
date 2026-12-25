@@ -78,7 +78,9 @@ export default function AdminQuestionsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Customer Questions ({questions.length})</CardTitle>
-          <CardDescription>Answered questions appear publicly on product detail pages</CardDescription>
+          <CardDescription>
+            A new question is hidden until you answer it. Your first answer shows it on the product page.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {isLoading ? (
@@ -107,6 +109,11 @@ export default function AdminQuestionsPage() {
                         <Badge variant={item.answer ? "default" : "secondary"} className="text-[10px]">
                           {item.answer ? "Answered" : "Pending Answer"}
                         </Badge>
+                        {item.isPublished === false && (
+                          <Badge variant="outline" className="text-[10px] text-amber-700 border-amber-200 bg-amber-50">
+                            Not shown to customers
+                          </Badge>
+                        )}
                       </div>
                       {item.product && (
                         <Link

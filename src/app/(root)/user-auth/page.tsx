@@ -221,11 +221,11 @@ function UserAuthContent() {
             {/* Bottom Terms Notice */}
             <p className="text-center text-[11px] text-slate-400 mt-6 leading-relaxed">
               লগইন বা রেজিস্ট্রেশন করার মাধ্যমে আপনি আমাদের{" "}
-              <Link href="/terms" className="text-slate-600 hover:underline">
+              <Link href="/terms-conditions" className="text-slate-600 hover:underline">
                 ব্যবহারের শর্তাবলী
               </Link>{" "}
               ও{" "}
-              <Link href="/privacy" className="text-slate-600 hover:underline">
+              <Link href="/privacy-policy" className="text-slate-600 hover:underline">
                 গোপনীয়তা নীতি
               </Link>{" "}
               মেনে নিচ্ছেন।

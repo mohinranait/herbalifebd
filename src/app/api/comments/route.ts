@@ -1,6 +1,6 @@
-import { getAuthUser, getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
+import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
 import { db } from "@/prisma/db";
-import { normalizeRating, recalculateProductRating } from "@/lib/comment-utils";
+import { MAX_REVIEW_LENGTH, hasReceivedProduct, normalizeRating } from "@/lib/comment-utils";
 import { NextRequest, NextResponse } from "next/server";
 
 // get all comments
@@ -76,17 +76,16 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const authUser = (await getAuthUser()) as { id: string; phone: string };
-
-    const userId = authUser?.id;
-    if (!userId) {
+    const authUser = await getOptionalAuthUser();
+    if (!authUser) {
       return NextResponse.json(
-        { success: false, message: "Unauthorized: Invalid token" },
+        { success: false, message: "রিভিউ দিতে লগইন করুন" },
         { status: 401 }
       );
     }
 
-    const { productId, comment, rating } = body;
+    const { productId, rating } = body;
+    const comment = String(body.comment ?? "").trim().slice(0, MAX_REVIEW_LENGTH);
     if (!productId || !comment) {
       return NextResponse.json(
         { success: false, message: "Product ID and comment are required" },
@@ -102,16 +101,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const [received, earlier] = await Promise.all([
+      hasReceivedProduct(authUser.id, productId),
+      db.orm.public.Comment.where({ productId, userId: authUser.id }).first(),
+    ]);
+    if (!received) {
+      return NextResponse.json(
+        { success: false, message: "পণ্যটি হাতে পাওয়ার পর রিভিউ দিতে পারবেন" },
+        { status: 403 }
+      );
+    }
+    if (earlier) {
+      return NextResponse.json(
+        { success: false, message: "আপনি এই পণ্যের রিভিউ আগেই দিয়েছেন। সেটি পরিবর্তন করতে পারেন।" },
+        { status: 409 }
+      );
+    }
+
+    // Shown, and counted in the product's rating, once an admin approves it
     const savedComment = await db.orm.public.Comment.create({
       productId,
       userId: authUser.id,
       comment,
       rating: normalizeRating(rating),
-      isApproved: true,
+      isApproved: false,
       isFeature: false,
     });
-
-    await recalculateProductRating(productId);
 
     return NextResponse.json(
       {

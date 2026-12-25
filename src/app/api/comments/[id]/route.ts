@@ -1,5 +1,5 @@
-import { getAuthUser, getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
-import { normalizeRating, recalculateProductRating } from "@/lib/comment-utils";
+import { getOptionalAuthUser, isAdminUser } from "@/lib/authUser";
+import { MAX_REVIEW_LENGTH, normalizeRating, recalculateProductRating } from "@/lib/comment-utils";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -74,12 +74,7 @@ export async function PATCH(
     const body = await req.json();
     const { id } = await params;
 
-    const authUser = (await getAuthUser()) as {
-      id: string;
-      phone: string;
-      role: string;
-    };
-
+    const authUser = await getOptionalAuthUser();
     if (!authUser) {
       return NextResponse.json(
         { success: false, message: "Unauthorized access" },
@@ -95,7 +90,12 @@ export async function PATCH(
       );
     }
 
-    const isModerator = ["admin", "manager"].includes(authUser.role?.toLowerCase());
+    const isModerator = isAdminUser(authUser);
+    const comment =
+      body.comment !== undefined ? String(body.comment ?? "").trim().slice(0, MAX_REVIEW_LENGTH) : existComment.comment;
+    if (!comment) {
+      return NextResponse.json({ success: false, message: "Comment is required" }, { status: 400 });
+    }
 
     if (!isModerator && authUser.id !== existComment.userId) {
       return NextResponse.json(
@@ -105,10 +105,13 @@ export async function PATCH(
     }
 
     await db.orm.public.Comment.where({ id }).update({
-      comment: body.comment !== undefined ? body.comment : existComment.comment,
+      comment,
       rating: body.rating !== undefined ? normalizeRating(body.rating, existComment.rating ?? 5) : existComment.rating,
-      // Approving and featuring is moderation: customers cannot do it to their own reviews
-      isApproved: isModerator && body.isApproved !== undefined ? Boolean(body.isApproved) : existComment.isApproved,
+      // Approving and featuring is moderation. What a customer changes has to be approved again,
+      // or anything could be written into a review that is already shown
+      isApproved: isModerator
+        ? body.isApproved !== undefined ? Boolean(body.isApproved) : existComment.isApproved
+        : false,
       isFeature: isModerator && body.isFeature !== undefined ? Boolean(body.isFeature) : existComment.isFeature,
     });
 

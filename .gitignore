@@ -10,6 +10,8 @@
 .env
 text.env.txt
 
+marketing/*
+
 docs.txt
 nginx.conf
 Dockerfile

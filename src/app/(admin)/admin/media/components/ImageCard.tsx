@@ -1,8 +1,10 @@
+import DeleteAlert from '@/components/shared/DeleteAlert'
 import { Button } from '@/components/ui/button'
 import { useDeleteMediaMutation } from '@/redux/service/media'
 import { IMedia } from '@/redux/service/media/type'
 import {  LoaderCircle, Trash2 } from 'lucide-react'
 import Image from 'next/image'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 type Props = {
@@ -10,12 +12,25 @@ type Props = {
 }
 const ImageCard = ({ media }: Props) => {
   const [deleteMedia, { isLoading }] = useDeleteMediaMutation()
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  // Where the image is still shown, once the server has said so
+  const [usedIn, setUsedIn] = useState<string[]>([])
+
+  const askToDelete = () => {
+    setUsedIn([])
+    setIsDeleteOpen(true)
+  }
 
   const handleDelete = async () => {
     try {
-      await deleteMedia(media.id).unwrap()
+      await deleteMedia({ id: media.id, force: usedIn.length > 0 }).unwrap()
       toast.success("Delete Successfull")
     } catch (err: any) {
+      if (err?.status === 409 && err.data?.usedIn?.length) {
+        setUsedIn(err.data.usedIn)
+        setIsDeleteOpen(true)
+        return
+      }
 
       let errorMessage = "Something went wrong.";
 
@@ -35,7 +50,7 @@ const ImageCard = ({ media }: Props) => {
     <div className="group relative rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow">
       {/* Image Container */}
       <div className="aspect-square relative">
-        <Button type='button' size={'icon'} onClick={handleDelete} disabled={isLoading} className='scale-0 group-hover:scale-100 absolute z-10 right-3 top-3'>
+        <Button type='button' size={'icon'} onClick={askToDelete} disabled={isLoading} aria-label='Delete image' className='scale-0 group-hover:scale-100 absolute z-10 right-3 top-3'>
           {
             isLoading ? 
             <LoaderCircle className='animate-spin' /> : 
@@ -59,6 +74,19 @@ const ImageCard = ({ media }: Props) => {
         )}
 
       </div>
+
+      <DeleteAlert
+        isDeleteOpen={isDeleteOpen}
+        setIsDeleteOpen={setIsDeleteOpen}
+        isLoading={isLoading}
+        callBack={handleDelete}
+        text={
+          usedIn.length > 0
+            ? `This image is still in use. If you delete it, these will lose their picture: ${usedIn.join('; ')}`
+            : 'The image will be deleted for good. This cannot be'
+        }
+        deleteType={usedIn.length > 0 ? '' : 'undone'}
+      />
 
       {/* Info Footer */}
       <div className="p-2 bg-white dark:bg-gray-900">

@@ -1,5 +1,6 @@
 import { contactFormSchema } from "@/components/validations/contact";
-import { getAuthUser } from "@/lib/authUser";
+import { getOptionalAuthUser } from "@/lib/authUser";
+import { clientIp, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { trackServerEvent } from "@/lib/server-tracking";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
@@ -19,6 +20,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    const attempt = takeAttempt([{ key: `contact:${clientIp(req)}`, max: 5, minutes: 10 }]);
+    if (attempt.retryMinutes) return tooManyAttempts(attempt.retryMinutes, "অনেকগুলো মেসেজ পাঠানো হয়েছে।");
 
     const contact = await db.orm.public.Contact.create({
       fullName: body.fullName || null,
@@ -64,11 +68,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const authUser = (await getAuthUser()) as {
-      id: string;
-      phone: string;
-      role: string;
-    };
+    const authUser = await getOptionalAuthUser();
 
     const userId = authUser?.id;
     if (!userId || authUser.role !== "Admin") {
