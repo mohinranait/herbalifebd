@@ -7,9 +7,10 @@ type Props = {
   className?:string;
 }
 const ViewHTML = ({ htmlText, className, ...props }:Props) => {
-  const cleanHtml = htmlText.replace(/style="[^"]*"/g, "") as
-    | string
-    | TrustedHTML;
+  const cleanHtml = htmlText
+    .replace(/style="[^"]*"/g, "")
+    // Pictures further down the text load when the visitor gets there
+    .replace(/<img (?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async" ') as string | TrustedHTML;
 
 	return cleanHtml ? (
 		<div

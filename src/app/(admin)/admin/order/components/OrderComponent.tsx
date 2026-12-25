@@ -36,6 +36,8 @@ import WhatsAppIcon from "@/components/svg/WhatsApp";
 import { formatWhatsappNumber } from "@/components/shared/WhatsAppButton";
 import { formateDownloadInvoice } from "@/app/(root)/dashboard/orders/[orderId]/components/download-invoice";
 import { TOrderStatus } from "@/redux/service/orders/type";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { shopContact } from "@/lib/shop-contact";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 import { toast } from "sonner";
 
@@ -49,6 +51,7 @@ const OrderComponent: React.FC<Props> = ({ orderId }) => {
     skip: !orderId,
   });
   const [updateOrder, { isLoading: isUpdating }] = useUpdateOrderByIdAdminMutation();
+  const { data: settings } = useGetAppSettingQuery();
 
   const [copied, setCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -70,7 +73,7 @@ const OrderComponent: React.FC<Props> = ({ orderId }) => {
     if (!order) return;
     setIsDownloading(true);
     try {
-      await formateDownloadInvoice(order);
+      await formateDownloadInvoice(order, settings);
       toast.success("Invoice downloaded successfully!");
     } catch (error) {
       console.error(error);
@@ -298,7 +301,7 @@ const OrderComponent: React.FC<Props> = ({ orderId }) => {
                   {rawPhone && (
                     <a
                       href={`https://wa.me/${rawPhone}?text=${encodeURIComponent(
-                        `Hello ${shipping.fullName}, your order #${order.invoiceNumber} from Herbalife BD is being processed.`
+                        `Hello ${shipping.fullName}, your order #${order.invoiceNumber} from ${shopContact(settings).name} is being processed.`
                       )}`}
                       target="_blank"
                       rel="noreferrer"

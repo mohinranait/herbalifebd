@@ -19,6 +19,8 @@ import { IOrder } from "@/redux/service/orders/type";
 import { PRODUCT_IMG } from "@/lib/default-import";
 import { CURRENCY } from "@/lib/envSecret";
 import { formateDownloadInvoice } from "@/app/(root)/dashboard/orders/[orderId]/components/download-invoice";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { shopContact } from "@/lib/shop-contact";
 import { toast } from "sonner";
 
 interface Props {
@@ -27,6 +29,8 @@ interface Props {
 
 const OrderItemTable: React.FC<Props> = ({ order }) => {
   const [isDownloading, setIsDownloading] = useState(false);
+  const { data: settings } = useGetAppSettingQuery();
+  const shop = shopContact(settings);
   const items = order?.items || [];
   const pricing = order?.pricing;
   const shipping = order?.shippingAddress;
@@ -34,7 +38,7 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
   const handleDownloadInvoice = async () => {
     setIsDownloading(true);
     try {
-      await formateDownloadInvoice(order);
+      await formateDownloadInvoice(order, settings);
       toast.success("Invoice downloaded successfully!");
     } catch (error) {
       console.error("Invoice download failed:", error);
@@ -104,9 +108,9 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
           <p className="font-bold text-slate-800 uppercase tracking-wide text-[10px]">
             Seller / Merchant
           </p>
-          <p className="text-sm font-bold text-primary">Herbalife BD</p>
-          <p className="text-slate-600">Dhaka, Bangladesh</p>
-          <p className="text-slate-600">Hotline: +880 1728-068200</p>
+          <p className="text-sm font-bold text-primary">{shop.name}</p>
+          {shop.address && <p className="text-slate-600">{shop.address}</p>}
+          {shop.phone && <p className="text-slate-600">Hotline: {shop.phone}</p>}
         </div>
 
         <div className="p-3 rounded-md bg-slate-50/70 border border-slate-100 space-y-1">

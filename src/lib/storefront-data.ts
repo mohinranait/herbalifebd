@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { db } from "@/prisma/db";
 import { toPublicProduct } from "@/lib/private-fields";
+import { TAG, commentsTag, productTag, questionsTag } from "@/lib/cache-tags";
 import { acc } from "@prisma/orm-mongo/query-builder";
 import { ObjectId } from "@prisma/orm-mongo/bson";
 import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
@@ -154,8 +155,8 @@ type ProductCardDbRow = Omit<IProduct, "category" | "brand">;
 // Everything the public pages show is read here, straight from the database
 // (no HTTP hop to our own API) and kept in the Next.js data cache.
 //
-// Freshness: every write made through `db` expires the matching tags (see
-// COLLECTION_CACHE_TAGS in src/prisma/db.ts), so admin changes show up on the
+// Freshness: every write made through `db` clears the matching tags (see
+// CACHE_RULES in src/prisma/db.ts), so admin changes show up on the
 // next request. REVALIDATE_SECONDS is only a safety net for changes made
 // outside the app (seed script, a database GUI).
 
@@ -163,28 +164,22 @@ const REVALIDATE_SECONDS = 300;
 
 // Part of every cache key. Bump it whenever the shape of the cached data changes,
 // so entries written by an older version of the code are never served.
-const CACHE_VERSION = "v4";
-
-const TAG = {
-  products: "sf:products",
-  categories: "sf:categories",
-  brands: "sf:brands",
-  sliders: "sf:sliders",
-  setting: "sf:setting",
-  comments: "sf:comments",
-} as const;
+const CACHE_VERSION = "v5";
 
 /** Dates / ObjectIds to plain JSON, so a cache hit and a cache miss look the same. */
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function cached<A extends unknown[], R>(
   name: string,
-  tags: string[],
+  tags: string[] | ((...args: A) => string[]),
   fn: (...args: A) => Promise<R>
 ) {
   // unstable_cache = shared across requests; cache() = shared within one render
-  return cache(
-    unstable_cache(fn, ["storefront", CACHE_VERSION, name], { tags, revalidate: REVALIDATE_SECONDS })
+  return cache((...args: A) =>
+    unstable_cache(fn, ["storefront", CACHE_VERSION, name], {
+      tags: typeof tags === "function" ? tags(...args) : tags,
+      revalidate: REVALIDATE_SECONDS,
+    })(...args)
   );
 }
 
@@ -214,7 +209,8 @@ export const getSettings = cached("settings", [TAG.setting], async (): Promise<I
 /** All active categories (newest first), each with the product count of its whole subtree. */
 const getActiveCategories = cached(
   "categories",
-  [TAG.categories, TAG.products],
+  // In the header of every page: a saved product may change a count, but must not empty them all
+  [TAG.categories, TAG.productsLater],
   async (): Promise<ICategoryWithCount[]> => {
     const runtime = await db.runtime();
     const categoryCountPlan = db.query
@@ -460,13 +456,6 @@ async function queryProductList(key: string): Promise<IStorefrontListResponse<IP
     case "freeshipping":
       query = query.where({ isFreeShipping: true }).orderBy(newest);
       break;
-    case "related":
-      if (params.category) {
-        const categoryIds = await getDescendantCategoryIds(params.category);
-        query = query.where((p: QueryFilterRecord) => p.categoryId.in(categoryIds));
-      }
-      query = query.orderBy(newest);
-      break;
     case "offer":
     case "discount": {
       // The discount of a variant product is on its variations
@@ -510,8 +499,39 @@ const cachedProductList = cached(
   queryProductList
 );
 
+// Part of every product page, so it may be one visit behind (see TAG.productsLater).
+// The sub-categories are looked up by the caller: inside a cached function nothing else
+// comes from the cache, and it would cost two more trips to the database.
+const cachedRelatedProducts = cached(
+  "related-products",
+  [TAG.productsLater, TAG.categories, TAG.brands],
+  async (categoryIds: string, page: number, limit: number): Promise<IStorefrontListResponse<IProduct>> => {
+    let query = activeProducts();
+    if (categoryIds) {
+      query = query.where((p: QueryFilterRecord) => p.categoryId.in(categoryIds.split(",")));
+    }
+
+    const [products, total] = await Promise.all([
+      loadCards(query.orderBy((p: QueryFilterRecord) => p.createdAt.desc()), page, limit),
+      query.count(),
+    ]);
+
+    return {
+      success: true,
+      data: products,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 },
+    };
+  }
+);
+
 /** Same shape as GET /api/client/products. */
-export function getProductList(params: ProductListParams): Promise<IStorefrontListResponse<IProduct>> {
+export async function getProductList(params: ProductListParams): Promise<IStorefrontListResponse<IProduct>> {
+  if (params.type?.toLowerCase() === "related" && !params.search?.trim()) {
+    const categoryIds = params.category ? await getDescendantCategoryIds(params.category) : [];
+    // One string: the page and its related section then share a single read
+    return cachedRelatedProducts(categoryIds.join(","), params.page || 1, params.limit || 10);
+  }
+
   const key = JSON.stringify({
     type: (params.type || "latest").toLowerCase(),
     category: params.category || null,
@@ -774,7 +794,7 @@ export const getBrandsByCategory = cached(
 /** The full product (description, SEO, variations), or null when it is not for sale (inactive, in the trash). */
 export const getProductBySlug = cached(
   "product-by-slug",
-  [TAG.products, TAG.categories, TAG.brands],
+  (slug) => [productTag(slug), TAG.productsLater, TAG.categories, TAG.brands],
   async (slug: string): Promise<IProduct | null> => {
     const product = (await activeProducts()
       .where({ slug })
@@ -790,7 +810,7 @@ export const getProductBySlug = cached(
 /** Approved reviews of a product. Same shape as GET /api/comments/:productId?accessMode=public. */
 export const getProductComments = cached(
   "product-comments",
-  [TAG.comments],
+  (productId) => [commentsTag(productId), TAG.comments],
   async (productId: string): Promise<IProductCommentsResponse> => {
     const comments = (await db.orm.public.Comment.where({ productId, isApproved: true })
       .include("user", (u: PrismaCollectionQuery) => u.select("id", "name"))
@@ -804,5 +824,35 @@ export const getProductComments = cached(
     }));
 
     return { success: true, message: "Successfully", data: plain(formatted) };
+  }
+);
+
+export interface IProductQuestionsResponse {
+  success: boolean;
+  data: Array<{
+    id: string;
+    productId: string;
+    userName: string;
+    question: string;
+    answer?: string | null;
+    answeredAt?: string | null;
+    isPublished?: boolean | null;
+    createdAt?: string;
+  }>;
+}
+
+/** Published questions about a product. Same shape as GET /api/client/questions?productId=. */
+export const getProductQuestions = cached(
+  "product-questions",
+  (productId) => [questionsTag(productId), TAG.questions],
+  async (productId: string): Promise<IProductQuestionsResponse> => {
+    // Everyone can read this: the phone number of who asked stays out
+    const questions = (await db.orm.public.ProductQuestion.where({ productId, isPublished: true })
+      .select("id", "productId", "userName", "question", "answer", "answeredAt", "isPublished", "createdAt")
+      .orderBy((q: QueryFilterRecord) => q.createdAt.desc())
+      .limit(50)
+      .all()) as IProductQuestionsResponse["data"];
+
+    return { success: true, data: plain(questions) };
   }
 );

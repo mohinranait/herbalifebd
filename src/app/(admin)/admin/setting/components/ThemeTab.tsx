@@ -171,10 +171,10 @@ export default function ThemeTab({ settings, callBack }: Props) {
                   className="text-[11px] font-bold block truncate"
                   style={{ color: vars.brand }}
                 >
-                  Herbal Nutrition
+                  Brand Name
                 </span>
                 <p className="text-xs font-bold text-slate-800 truncate mt-0.5">
-                  Formula 1 Nutritional Shake Mix
+                  Wireless Bluetooth Headphone
                 </p>
 
                 {/* Rating */}

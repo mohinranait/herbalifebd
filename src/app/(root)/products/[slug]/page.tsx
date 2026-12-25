@@ -7,6 +7,7 @@ import {
   getProductBySlug,
   getProductComments,
   getProductList,
+  getProductQuestions,
   safe,
 } from '@/lib/storefront-data';
 import QueryHydrator from '@/providers/QueryHydrator';
@@ -16,20 +17,27 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
-// generateMetadata and the page ask for the same product: it is read once
-// (and comes from the cache on every later visit).
+/**
+ * Makes these pages static: each one is built on its first visit and kept, so every later
+ * visitor gets a finished page, and <Link> can load it before it is clicked. No product is
+ * built in advance (a build must not depend on the products). When a product changes, its
+ * page is renewed: see CACHE_RULES in src/prisma/db.ts.
+ */
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
+
+// generateMetadata and the page ask for the same product: it is read once.
+// A database error is not caught here: it must show the error page, not a "not found"
+// that would then be kept for the next visitors.
 const loadProduct = async (slug: string) =>
-  (await safe(getProductBySlug(decodeURIComponent(slug)), null)) as IProduct | null;
+  (await getProductBySlug(decodeURIComponent(slug))) as IProduct | null;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const product = await loadProduct(slug);
 
-  if (!product) {
-    return {
-      title: 'Product Not Found',
-    };
-  }
+  if (!product) notFound();
 
   const image = product?.gallery?.[0] || '';
 
@@ -82,11 +90,14 @@ const ProductDetails = async ({ params }: Props) => {
     void getProductList(relatedProductsQuery(product.categoryId)).catch(() => null);
   }
 
-  const comments = await safe(getProductComments(product.id), null);
+  const [comments, questions] = await Promise.all([
+    safe(getProductComments(product.id), null),
+    safe(getProductQuestions(product.id), null),
+  ]);
 
   return (
     <div>
-      {/* Reviews arrive inside the HTML: the rating and review tabs render at once */}
+      {/* Reviews and questions arrive inside the HTML: their tabs render at once */}
       <QueryHydrator
         entries={[
           {
@@ -94,6 +105,7 @@ const ProductDetails = async ({ params }: Props) => {
             arg: { productId: product.id, params: 'accessMode=public' },
             value: comments,
           },
+          { endpointName: 'getProductQuestions', arg: product.id, value: questions },
         ]}
       />
       <ProductDetailss product={product} />

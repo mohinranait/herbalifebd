@@ -2,7 +2,6 @@
 import { IProduct } from "@/redux/service/products/type";
 import { ArrowRight, Heart, ShoppingCart } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { CURRENCY } from "@/lib/envSecret";
 import { cn } from "@/lib/utils";
 import { ICartItem } from "@/redux/service/orders/type";
@@ -10,6 +9,7 @@ import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { addToCart } from "@/redux/features/cartSlice";
 import { toggleWishlist } from "@/redux/features/wishlistSlice";
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { toast } from "sonner";
 import findProductImage from "@/hooks/useFindProductImage";
 import { getPriceRange, getSingleProductPrice } from "@/hooks/useGerPrice";
@@ -17,6 +17,9 @@ import { showTwoDecimals } from "@/lib/helpers";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import { trackAddToCart } from "@/lib/tracking";
+import { rememberClickedProduct } from "@/lib/product-preview";
+import InstantProductPage from "./InstantProductPage";
+import ProductLink from "./ProductLink";
 
 type Props = {
   product: IProduct;
@@ -26,12 +29,12 @@ const ProductCard = ({ product }: Props) => {
   const t = useTranslation();
   const dispatch = useAppDispatch();
   const router = useRouter();
+  const [openingPage, startOpeningPage] = useTransition();
   const { data: appSetting } = useGetAppSettingQuery();
   const wishlistItems = useAppSelector((state) => state.wishlist?.items || []);
   const isWishlisted = Boolean(product?.id && wishlistItems.some((w) => w.id === product.id));
   const {
     name,
-    slug,
     productType,
     gallery,
     variations,
@@ -51,7 +54,8 @@ const ProductCard = ({ product }: Props) => {
     }
 
     if (product.productType !== 'single') {
-      router.push(`/products/${product?.slug}`);
+      rememberClickedProduct(product?.slug);
+      startOpeningPage(() => router.push(`/products/${product?.slug}`));
       return;
     }
 
@@ -192,7 +196,7 @@ const ProductCard = ({ product }: Props) => {
 
       {/* Product Image */}
       <div>
-        <Link href={`/products/${slug}`} className="block relative aspect-square w-full rounded-lg overflow-hidden bg-slate-50 mb-2.5">
+        <ProductLink product={product} className="block relative aspect-square w-full rounded-lg overflow-hidden bg-slate-50 mb-2.5">
           {productImage && (
             <>
               <Image
@@ -224,14 +228,14 @@ const ProductCard = ({ product }: Props) => {
               </span>
             </div>
           )}
-        </Link>
+        </ProductLink>
 
         {/* Title */}
-        <Link href={`/products/${slug}`} className="block px-0.5">
+        <ProductLink product={product} className="block px-0.5">
           <h3 className="text-xs md:text-sm font-semibold text-slate-800 hover:text-brand line-clamp-2 min-h-[2lh] transition-colors leading-snug">
             {name}
           </h3>
-        </Link>
+        </ProductLink>
 
         {/* Pricing */}
         <div className="px-0.5 mt-2 mb-3 flex items-baseline gap-1.5 flex-wrap">
@@ -284,6 +288,9 @@ const ProductCard = ({ product }: Props) => {
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {/* Both buttons open the product page when there is an option to choose first */}
+      <InstantProductPage product={product} pending={openingPage} />
     </div>
   );
 };

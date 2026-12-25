@@ -1,15 +1,25 @@
 import { CURRENCY } from "@/lib/envSecret";
+import { shopContact } from "@/lib/shop-contact";
+import type { IAppSettings } from "@/models/app-setting";
 import { IOrder } from "@/redux/service/orders/type";
 import { format } from "date-fns";
 
 const formatCurrency = (amount: number = 0) => `${CURRENCY} ${amount.toFixed(2)}`;
 
-export const formateDownloadInvoice = async (order: IOrder) => {
+/** Text from the settings, safe to place in the HTML below. */
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** The name, address and phone on the invoice are those of the shop's General settings. */
+export const formateDownloadInvoice = async (order: IOrder, settings?: IAppSettings | null) => {
   const jsPDF = (await import("jspdf")).default;
   const html2canvas = (await import("html2canvas")).default;
 
   const invoiceElement = document.createElement("div");
   const shipping = order?.shippingAddress;
+  const shop = shopContact(settings);
+  const shopName = escapeHtml(shop.name);
+  const contactLine = [shop.address, shop.phone && `Hotline: ${shop.phone}`].filter(Boolean).join(" • ");
   const items = order?.items || [];
   const pricing = order?.pricing;
 
@@ -50,20 +60,17 @@ export const formateDownloadInvoice = async (order: IOrder) => {
               color: #ffffff;
               font-weight: 800;
               font-size: 20px;
-            ">H</div>
+            ">${escapeHtml(shop.initial)}</div>
             <h1 style="
               font-size: 24px;
               font-weight: 800;
               color: #0f172a;
               margin: 0;
               letter-spacing: -0.5px;
-            ">Herbalife BD</h1>
+            ">${shopName}</h1>
           </div>
-          <p style="color: #64748b; font-size: 13px; margin: 6px 0 0 0;">
-            Premium Health, Nutrition & Wellness Products
-          </p>
-          <p style="color: #94a3b8; font-size: 12px; margin: 2px 0 0 0;">
-            Dhaka, Bangladesh • Hotline: +880 1728-068200
+          <p style="color: #94a3b8; font-size: 12px; margin: 6px 0 0 0;">
+            ${escapeHtml(contactLine)}
           </p>
         </div>
 
@@ -304,10 +311,13 @@ export const formateDownloadInvoice = async (order: IOrder) => {
         font-size: 12px;
       ">
         <p style="margin: 0; font-weight: 600; color: #475569;">
-          Thank you for ordering with Herbalife BD!
+          Thank you for ordering with ${shopName}!
         </p>
         <p style="margin: 4px 0 0 0;">
-          For support or order inquiries, WhatsApp us at <strong>+880 1728-068200</strong> or visit <strong>herbalifebd.com</strong>
+          ${[
+            shop.phone && `For support or order inquiries, call or WhatsApp us at <strong>${escapeHtml(shop.phone)}</strong>`,
+            shop.website && `Visit us at <strong>${escapeHtml(shop.website)}</strong>`,
+          ].filter(Boolean).join(" • ")}
         </p>
       </div>
     </div>
@@ -349,7 +359,7 @@ export const formateDownloadInvoice = async (order: IOrder) => {
       heightLeft -= pdfHeight;
     }
 
-    pdf.save(`HerbalifeBD-Invoice-${order?.invoiceNumber || "order"}.pdf`);
+    pdf.save(`${shop.fileName}-Invoice-${order?.invoiceNumber || "order"}.pdf`);
   } finally {
     if (document.body.contains(invoiceElement)) {
       document.body.removeChild(invoiceElement);

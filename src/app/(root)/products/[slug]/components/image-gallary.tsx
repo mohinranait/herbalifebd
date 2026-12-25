@@ -19,6 +19,7 @@ import {
   CarouselItem,
 } from "@/components/ui/carousel";
 import { PRODUCT_IMG } from "@/lib/default-import";
+import { openedFromCard } from "@/lib/product-preview";
 import { parseYouTubeUrl, youTubeThumbnail } from "@/lib/youtube";
 import { YouTubeFrame } from "@/components/shared/YouTubePlayer";
 
@@ -41,6 +42,7 @@ const ImageGallery = ({
 }: Props) => {
   const video = parseYouTubeUrl(product?.videoUrl);
   const showVideo = Boolean(video) && videoOpen;
+  const cameFromCard = openedFromCard(product?.slug);
 
   const [api, setApi] = useState<CarouselApi>();
   const [lightboxApi, setLightboxApi] = useState<CarouselApi>();
@@ -194,6 +196,19 @@ const ImageGallery = ({
                           }
                     }
                   >
+                    {/* The very picture of the card (same address, so the browser already has it),
+                        to look at until the large one below has arrived */}
+                    {cameFromCard && index === 0 && (
+                      <Image
+                        src={img || `/${PRODUCT_IMG}`}
+                        alt=""
+                        aria-hidden
+                        width={500}
+                        height={500}
+                        loading="eager"
+                        className="absolute inset-0 h-full w-full object-contain p-2"
+                      />
+                    )}
                     <Image
                       src={img || `/${PRODUCT_IMG}`}
                       alt={`${product?.name}-${index}`}

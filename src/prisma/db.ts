@@ -2,6 +2,7 @@ import mongo from "@prisma/orm-mongo/runtime";
 import { contractFromJson } from "@prisma/orm-mongo/static";
 import { ObjectId } from "@prisma/orm-mongo/bson";
 import type { OrmFieldAccessor } from "@/lib/orm-types";
+import { TAG, commentsTag, productTag, questionsTag } from "@/lib/cache-tags";
 import {
   MongoFieldFilter,
   MongoOrExpr,
@@ -128,9 +129,15 @@ const rawClient: RawMongoClient = globalForDb.__mongoClient;
 /* -------------------------------------------------------------------------- */
 /*              Storefront cache invalidation on every write                   */
 /* -------------------------------------------------------------------------- */
-// The storefront reads through a tagged server cache (src/lib/storefront-data.ts).
-// Every write that goes through this client expires the tags of the collection it
-// touched, so a change made in the admin panel is visible on the next page load.
+// The storefront reads through a tagged server cache (src/lib/storefront-data.ts), and the
+// product pages themselves are kept as finished pages. Every write that goes through this
+// client clears the tags of what it touched, in one of two ways:
+//
+// - expire:  the next visitor waits for the database. For what the admin changed, so it is
+//            visible on the next page load.
+// - refresh: the next visitor still gets the kept page at once, and it is renewed behind it.
+//            Without this every order and every saved product would empty the cache of the
+//            whole shop, and each product page would be slow again for its next visitor.
 
 const WRITE_METHODS = new Set([
   "create",
@@ -145,26 +152,71 @@ const WRITE_METHODS = new Set([
   "upsert",
 ]);
 
-const COLLECTION_CACHE_TAGS: Record<string, string[]> = {
-  products: ["sf:products"],
-  product_variations: ["sf:products"],
-  categories: ["sf:categories"],
-  brands: ["sf:brands"],
-  sliders: ["sf:sliders"],
-  app_settings: ["sf:setting"],
-  comments: ["sf:comments"],
-  site_translations: ["sf:translations"],
+type Row = Record<string, unknown>;
+
+type CacheRule = {
+  expire?: string[];
+  refresh?: string[];
+  /** Tag of the one row that was written: only its page expires, not everyone's */
+  row?: (row: Row) => string | null;
+  /** Expired instead when the write does not tell which rows it touched */
+  anyRow?: string;
 };
 
-async function expireStorefrontCache(collName: string) {
-  const tags = COLLECTION_CACHE_TAGS[collName];
-  if (!tags) return;
+const CACHE_RULES: Record<string, CacheRule> = {
+  products: {
+    expire: [TAG.products],
+    refresh: [TAG.productsLater],
+    row: (product) => (product.slug ? productTag(product.slug) : null),
+  },
+  product_variations: { expire: [TAG.products], refresh: [TAG.productsLater] },
+  categories: { expire: [TAG.categories] },
+  brands: { expire: [TAG.brands] },
+  sliders: { expire: [TAG.sliders] },
+  app_settings: { expire: [TAG.setting] },
+  comments: { row: (c) => (c.productId ? commentsTag(c.productId) : null), anyRow: TAG.comments },
+  product_questions: { row: (q) => (q.productId ? questionsTag(q.productId) : null), anyRow: TAG.questions },
+};
+
+// These change with every order and every review, not by the hand of the admin
+const COUNTER_FIELDS = new Set(["stock", "totalSold", "totalReviews", "ratingsAverage"]);
+
+/** An update of only the numbers above, or one written with operators (`(p) => [p.stock.inc(-1)]`). */
+function onlyMovesCounters(method: string, data: unknown): boolean {
+  if (!method.startsWith("update")) return false;
+  if (typeof data === "function") return true;
+  return Boolean(data) && typeof data === "object" && Object.keys(data as Row).every((key) => COUNTER_FIELDS.has(key));
+}
+
+async function clearCacheTags(expire: string[], refresh: string[]) {
   try {
     const { revalidateTag } = await import("next/cache");
-    for (const tag of tags) revalidateTag(tag, { expire: 0 });
+    for (const tag of refresh) revalidateTag(tag, "max");
+    for (const tag of expire) revalidateTag(tag, { expire: 0 });
   } catch {
-    // Outside a request (seed script) or during a render there is nothing to expire.
+    // Outside a request (seed script) or during a render there is nothing to clear.
   }
+}
+
+/**
+ * Shows the current state of these product pages on their next visit. For a change the write
+ * itself cannot be read from: a product that moved to another slug, or its variations.
+ */
+export const expireProductPages = (...slugs: unknown[]) => clearCacheTags(slugs.filter(Boolean).map(productTag), []);
+
+async function clearStorefrontCache(collName: string, method: string, data: unknown, result: unknown) {
+  const rule = CACHE_RULES[collName];
+  if (!rule) return;
+  const { expire = [], refresh = [], row, anyRow } = rule;
+
+  if ((collName === "products" || collName === "product_variations") && onlyMovesCounters(method, data)) {
+    return clearCacheTags([], [...expire, ...refresh]);
+  }
+
+  // The write returns the row it touched, or only a number when it was for many
+  const written = (Array.isArray(result) ? result : [result]).filter((r): r is Row => Boolean(r) && typeof r === "object");
+  const rowTags = row ? written.map(row).filter((tag): tag is string => Boolean(tag)) : [];
+  return clearCacheTags([...expire, ...rowTags, ...(anyRow && rowTags.length === 0 ? [anyRow] : [])], refresh);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -427,9 +479,9 @@ function wrapCollection<T extends OrmCollectionTarget>(
           const fnMethod = target[prop] as (...a: unknown[]) => unknown;
           const res = fnMethod.apply(target, args);
           if (!res || typeof (res as Promise<unknown>).then !== "function") return res;
-          // Resolves once the write is done and the cached storefront data is expired
+          // Resolves once the write is done and the cached storefront data is cleared
           return Promise.resolve(res).then(async (value: unknown) => {
-            await expireStorefrontCache(collName);
+            await clearStorefrontCache(collName, prop, args[0], value);
             return value;
           });
         };

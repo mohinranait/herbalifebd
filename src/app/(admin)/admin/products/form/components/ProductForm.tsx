@@ -68,6 +68,8 @@ import VariantTable from "./variant-table";
 import { ProductFormSkeleton } from "./skeletion";
 import NestedCategorySelector from "./NextedCategorySelector";
 import QuillEditor from "@/components/shared/QuilEditor";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { BASE_URL } from "@/lib/envSecret";
 
 interface IAttributeConfig {
   attributeId: string;
@@ -153,6 +155,7 @@ export default function ProductForm() {
   const isEdit = Boolean(productId);
   const router = useRouter();
 
+  const { data: appSetting } = useGetAppSettingQuery();
   const [createProduct, { isLoading: createLoading }] = useCreateProductMutation();
   const [updateProduct, { isLoading: updateLoading }] = useUpdateProductMutation();
   const {
@@ -590,7 +593,7 @@ export default function ProductForm() {
             >
               <Input
                 {...register("name")}
-                placeholder="e.g. Herbalife Formula 1 Shake Mix (500g)"
+                placeholder="e.g. Wireless Bluetooth Headphone"
                 className="h-10 text-sm font-medium rounded-md"
               />
             </FormField>
@@ -605,7 +608,7 @@ export default function ProductForm() {
                 </span>
                 <Input
                   {...register("slug")}
-                  placeholder="herbalife-formula-1-shake-mix"
+                  placeholder="wireless-bluetooth-headphone"
                   className="h-9 text-xs rounded-l-none"
                 />
               </div>
@@ -624,7 +627,7 @@ export default function ProductForm() {
 
             <FormField
               label="Detailed Description"
-              hint="Full product details including ingredients, benefits, and usage instructions."
+              hint="Full product details: features, size, material, what is in the box and how to use it."
             >
               <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden bg-white dark:bg-slate-900">
                 <QuillEditor
@@ -925,15 +928,15 @@ export default function ProductForm() {
                 Google Search Preview
               </p>
               <p className="text-xs font-medium text-slate-500 truncate">
-                https://herbalifebd.com/products/{watch("slug") || "your-product-slug"}
+                {(BASE_URL || "https://your-shop.com").replace(/\/+$/, "")}/products/{watch("slug") || "your-product-slug"}
               </p>
               <h4 className="text-base font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer truncate">
-                {watchedSeoTitle || watchedName || "Product Title | Herbalife BD"}
+                {watchedSeoTitle || watchedName || `Product Title | ${appSetting?.siteName || "Your Shop"}`}
               </h4>
               <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
                 {watchedSeoDesc ||
                   watch("shortDescription") ||
-                  "Buy 100% authentic Herbalife products in Bangladesh with fast home delivery and best prices."}
+                  "Buy original products at the best price in Bangladesh, with fast home delivery and cash on delivery."}
               </p>
             </div>
 
@@ -943,7 +946,7 @@ export default function ProductForm() {
             >
               <Input
                 {...register("seo.title")}
-                placeholder="Herbalife Formula 1 Shake Mix | Best Price in Bangladesh"
+                placeholder="Wireless Bluetooth Headphone | Best Price in Bangladesh"
                 className="h-9 text-xs rounded-md"
               />
             </FormField>
@@ -954,7 +957,7 @@ export default function ProductForm() {
             >
               <Textarea
                 {...register("seo.description")}
-                placeholder="Buy 100% authentic Herbalife products in Bangladesh with fastest home delivery..."
+                placeholder="Buy the wireless Bluetooth headphone at the best price in Bangladesh, with fast home delivery..."
                 className="text-xs min-h-[60px] resize-none rounded-md"
               />
             </FormField>

@@ -32,11 +32,12 @@ const report = (label: string, created: number, total: number) =>
 
 const settingsData = {
   siteName: "Bini Bazar BD",
-  siteDescription: "Premier Herbalife Nutrition, Weight Management & Wellness Products in Bangladesh",
-  logo: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125231/celi-app/herbalife_logo_light_1796125230900.png",
-  footerLogo: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125233/celi-app/herbalife_logo_dark_1796125232740.png",
+  siteDescription: "Online shopping in Bangladesh: gadgets, fashion, home essentials and more",
+  // Set in Admin > Settings > General
+  logo: "",
+  footerLogo: "",
   favicon: "",
-  contactEmail: "support@herbalifebd.com",
+  contactEmail: "support@example.com",
   contactPhone: "+8801700000000",
   address: {
     street: "Road 11, Block D, Banani",
@@ -45,11 +46,11 @@ const settingsData = {
     country: "Bangladesh",
     zipCode: "1213",
   },
-  metaTitle: "Herbalife BD - Official Nutrition & Wellness Store",
-  metaDescription: "Buy 100% authentic Herbalife shakes, energy teas, vitamins, and supplements in Bangladesh.",
-  metaKeyword: "Herbalife, Herbalife Bangladesh, Formula 1 Shake, Herbal Tea Concentrate, Weight Loss",
+  metaTitle: "Bini Bazar BD - Online Shopping in Bangladesh",
+  metaDescription: "Buy gadgets, fashion and home essentials online in Bangladesh, with fast delivery and cash on delivery.",
+  metaKeyword: "online shopping, online shop Bangladesh, gadgets, fashion, home essentials, cash on delivery",
   ogImage: "",
-  marque: "100% authentic Herbalife products • Cash on delivery all over Bangladesh • Free shipping on orders over ৳5000",
+  marque: "Original products • Cash on delivery all over Bangladesh • Free shipping on orders over ৳5000",
   currency: { code: "BDT", symbol: "৳" },
   language: "en",
   timezone: "Asia/Dhaka",
@@ -87,9 +88,9 @@ const settingsData = {
   },
   layouts: { categorySection: 1, header: 1 },
   socialLinks: {
-    facebook: "https://facebook.com/herbalifebd",
-    instagram: "https://instagram.com/herbalifebd",
-    youtube: "https://youtube.com/@herbalifebd",
+    facebook: "",
+    instagram: "",
+    youtube: "",
     tiktok: "",
   },
   maintenanceMode: false,
@@ -97,75 +98,73 @@ const settingsData = {
 
 const siteContentData = {
   companyIntroduction: {
-    title: "About Herbalife BD",
-    heading: "Your trusted source of authentic Herbalife nutrition",
+    title: "About Us",
+    heading: "Your trusted online shop in Bangladesh",
     description:
-      "Herbalife BD brings genuine Herbalife nutrition, weight management and wellness products to every corner of Bangladesh, with sealed packaging, fair prices and fast home delivery.",
+      "We bring gadgets, fashion, home essentials and everyday products to every corner of Bangladesh, with fair prices, cash on delivery and fast home delivery.",
     image: banner("samples/people/kitchen-bar.jpg"),
   },
   whyChooseUs: {
     title: "Why Choose Us",
-    heading: "Good nutrition, delivered with care",
+    heading: "Good products, delivered with care",
     items: [
-      { title: "100% Authentic", description: "Every product is original, sealed and batch-verified." },
+      { title: "Original Products", description: "Every product is checked before it is sent." },
       { title: "Fast Delivery", description: "24-48 hours inside Dhaka, 2-4 days nationwide." },
       { title: "Cash on Delivery", description: "Pay when the parcel reaches your door." },
-      { title: "Wellness Support", description: "Guidance on choosing the right product for your goal." },
+      { title: "Friendly Support", description: "Help with choosing a product, and after you bought it." },
     ],
   },
 };
 
 const brandsData = [
   {
-    slug: "herbalife-nutrition",
-    name: "Herbalife Nutrition",
-    description: "Global leader in premier nutrition, weight management, and personal wellness products.",
+    slug: "demo-tech",
+    name: "Demo Tech",
+    description: "Gadgets and accessories for every day.",
     logo: img("samples/cloudinary-group.jpg"),
     banner: banner("samples/landscapes/nature-mountains.jpg"),
     priority: 1,
   },
   {
-    slug: "herbalife24",
-    name: "Herbalife24",
-    description: "Sports nutrition line for athletes and active lifestyles.",
-    logo: img("samples/bike.jpg"),
-    banner: banner("samples/woman-on-a-football-field.jpg"),
+    slug: "demo-wear",
+    name: "Demo Wear",
+    description: "Comfortable clothing and accessories.",
+    logo: img("samples/smile.jpg"),
+    banner: banner("samples/outdoor-woman.jpg"),
     priority: 2,
   },
   {
-    slug: "herbalife-skin",
-    name: "Herbalife SKIN",
-    description: "Clinically tested skin care with vitamins and botanicals.",
-    logo: img("samples/smile.jpg"),
-    banner: banner("samples/outdoor-woman.jpg"),
+    slug: "demo-home",
+    name: "Demo Home",
+    description: "Useful things for the home and the kitchen.",
+    logo: img("samples/cup-on-a-table.jpg"),
+    banner: banner("samples/food/dessert.jpg"),
     priority: 3,
   },
 ];
 
 const categoriesData = [
-  { slug: "weight-management", name: "Weight Management", thumbnail: "samples/breakfast.jpg", description: "Meal replacement shakes, protein formulas, and weight control solutions." },
-  { slug: "energy-fitness", name: "Energy & Fitness", thumbnail: "samples/bike.jpg", description: "Botanical teas, energy boosters, and workout supplements." },
-  { slug: "targeted-nutrition", name: "Targeted Nutrition", thumbnail: "samples/food/spices.jpg", description: "Vitamins, omega-3, digestive health, and heart care." },
-  { slug: "skin-body-care", name: "Skin & Body Care", thumbnail: "samples/outdoor-woman.jpg", description: "Collagen boosters, aloe skin hydration, and personal care." },
-  { slug: "protein-shakes", name: "Protein Shakes", thumbnail: "samples/food/dessert.jpg", description: "High-protein shakes and powders for every goal." },
-  { slug: "herbal-tea", name: "Herbal Tea", thumbnail: "samples/cup-on-a-table.jpg", description: "Refreshing herbal tea concentrates." },
-  { slug: "digestive-health", name: "Digestive Health", thumbnail: "samples/food/fish-vegetables.jpg", description: "Aloe, fiber and probiotics for a healthy gut." },
-  { slug: "sports-nutrition", name: "Sports Nutrition", thumbnail: "samples/woman-on-a-football-field.jpg", description: "Pre-, during- and post-workout nutrition." },
+  { slug: "electronics-gadgets", name: "Electronics & Gadgets", thumbnail: "samples/cloudinary-group.jpg", description: "Audio, smart devices and accessories." },
+  { slug: "fashion", name: "Fashion", thumbnail: "samples/outdoor-woman.jpg", description: "Clothing and accessories for everyone." },
+  { slug: "home-kitchen", name: "Home & Kitchen", thumbnail: "samples/cup-on-a-table.jpg", description: "Everyday helpers for the home." },
+  { slug: "furniture", name: "Furniture", thumbnail: "samples/chair.png", description: "Chairs, tables and storage." },
+  { slug: "sports-outdoor", name: "Sports & Outdoor", thumbnail: "samples/bike.jpg", description: "For training, cycling and travel." },
+  { slug: "toys-gifts", name: "Toys & Gifts", thumbnail: "samples/balloons.jpg", description: "Presents for children and grown-ups." },
 ];
 
 const attributesData = [
   {
-    name: "Flavor",
-    displayName: "Flavor",
-    description: "Product taste and aroma options",
-    values: ["Dutch Chocolate", "French Vanilla", "Strawberry", "Lemon", "Original"],
+    name: "Color",
+    displayName: "Color",
+    description: "Color options of a product",
+    values: ["Black", "White", "Red", "Blue", "Green"],
     priority: 1,
   },
   {
     name: "Size",
-    displayName: "Size / Weight",
-    description: "Container packaging size or weight",
-    values: ["500g", "750g", "100g", "50g", "90 Tablets"],
+    displayName: "Size",
+    description: "Clothing or package size",
+    values: ["S", "M", "L", "XL", "XXL"],
     priority: 2,
   },
 ];
@@ -183,46 +182,38 @@ type SeedProduct = {
   rating: number;
   reviews: number;
   category: string;
-  brand?: string;
+  brand: string;
   featured?: boolean;
   freeShipping?: boolean;
   variations?: { sku: string; name: string; price: number; discount: number; stock: number; isDefault: boolean }[];
 };
 
 const productsData: SeedProduct[] = [
-  { slug: "herbalife-formula-1-shake-500g", name: "Herbalife Formula 1 Nutritional Shake Mix (500g)", short: "A delicious healthy meal replacement with an ideal balance of protein, vitamins, and minerals.", image: "samples/breakfast.jpg", price: 3850, discount: 400, stock: 50, sold: 120, rating: 4.9, reviews: 24, category: "weight-management", featured: true, freeShipping: true },
+  { slug: "demo-wireless-headphone", name: "Wireless Bluetooth Headphone", short: "Clear sound, soft ear cushions and up to 30 hours of playtime.", image: "samples/cloudinary-group.jpg", price: 2450, discount: 250, stock: 50, sold: 120, rating: 4.9, reviews: 24, category: "electronics-gadgets", brand: "demo-tech", featured: true, freeShipping: true },
   {
-    slug: "herbalife-herbal-tea-concentrate-50g", name: "Herbal Tea Concentrate", short: "Revitalizing low-calorie tea blend with green tea, black tea, and botanical extracts.", image: "samples/cup-on-a-table.jpg", price: 2950, discount: 300, stock: 40, sold: 85, rating: 4.8, reviews: 18, category: "herbal-tea", featured: true, freeShipping: true,
+    slug: "demo-cotton-t-shirt", name: "Premium Cotton T-Shirt", short: "Soft, breathable cotton for every day.", image: "samples/outdoor-woman.jpg", price: 550, discount: 50, stock: 40, sold: 85, rating: 4.8, reviews: 18, category: "fashion", brand: "demo-wear", featured: true,
     variations: [
-      { sku: "TEA-LEM-50", name: "Lemon Flavor (50g)", price: 2950, discount: 300, stock: 20, isDefault: true },
-      { sku: "TEA-ORIG-100", name: "Original Flavor (100g)", price: 4600, discount: 400, stock: 20, isDefault: false },
+      { sku: "DEMO-TS-M", name: "Black / M", price: 550, discount: 50, stock: 20, isDefault: true },
+      { sku: "DEMO-TS-L", name: "Black / L", price: 580, discount: 50, stock: 20, isDefault: false },
     ],
   },
-  { slug: "herbalife-personalized-protein-powder-360g", name: "Personalized Protein Powder (PPP - 360g)", short: "Soy and whey protein blend to boost protein intake without extra calories.", image: "samples/food/dessert.jpg", price: 3200, discount: 300, stock: 35, sold: 65, rating: 4.9, reviews: 12, category: "protein-shakes", featured: true },
-  { slug: "herbalife-aloe-concentrate-473ml", name: "Herbalife Aloe Concentrate (473ml)", short: "Soothing aloe vera drink to support healthy digestion and nutrient absorption.", image: "samples/food/pot-mussels.jpg", price: 3100, discount: 300, stock: 30, sold: 45, rating: 4.7, reviews: 9, category: "digestive-health" },
-  { slug: "herbalife-cell-u-loss-90-tablets", name: "Cell-U-Loss (90 Tablets)", short: "Corn silk and minerals to support healthy fluid balance.", image: "samples/food/spices.jpg", price: 2450, discount: 250, stock: 25, sold: 30, rating: 4.8, reviews: 8, category: "weight-management" },
-  { slug: "herbalife-herbalifeline-max", name: "Herbalifeline Max (Omega-3 Fish Oil)", short: "EPA and DHA omega-3 fatty acids for heart and brain health.", image: "samples/food/fish-vegetables.jpg", price: 3600, discount: 350, stock: 20, sold: 50, rating: 5.0, reviews: 15, category: "targeted-nutrition", featured: true, freeShipping: true },
-  { slug: "herbalife-formula-1-shake-750g", name: "Herbalife Formula 1 Shake Mix - French Vanilla (750g)", short: "Family-size Formula 1 shake in creamy French Vanilla.", image: "samples/dessert-on-a-plate.jpg", price: 5400, discount: 550, stock: 28, sold: 98, rating: 4.9, reviews: 21, category: "protein-shakes", featured: true, freeShipping: true },
-  { slug: "herbalife-afresh-energy-drink-mix-50g", name: "Afresh Energy Drink Mix - Lemon (50g)", short: "Refreshing guarana-based energy drink to keep you active all day.", image: "samples/coffee.jpg", price: 1250, discount: 100, stock: 60, sold: 140, rating: 4.7, reviews: 32, category: "energy-fitness", featured: true },
-  { slug: "herbalife-active-fiber-complex-200g", name: "Active Fiber Complex (200g)", short: "Soluble and insoluble fiber to support digestion and regularity.", image: "samples/sheep.jpg", price: 2850, discount: 250, stock: 22, sold: 38, rating: 4.6, reviews: 7, category: "digestive-health" },
-  { slug: "herbalife-multivitamin-mineral-90-tablets", name: "Multivitamin Mineral & Herbal Tablets (90)", short: "Daily micronutrients with antioxidant vitamins C and E.", image: "samples/balloons.jpg", price: 2300, discount: 200, stock: 45, sold: 72, rating: 4.8, reviews: 14, category: "targeted-nutrition" },
-  { slug: "herbalife-skin-booster-30-sachets", name: "Skin Booster Collagen Drink (30 Sachets)", short: "Bioactive collagen peptides for firmer, glowing skin.", image: "samples/outdoor-woman.jpg", price: 6200, discount: 700, stock: 18, sold: 41, rating: 4.9, reviews: 11, category: "skin-body-care", brand: "herbalife-skin", featured: true, freeShipping: true },
-  { slug: "herbalife-aloe-soothing-gel-200ml", name: "Herbal Aloe Soothing Gel (200ml)", short: "Aloe vera and botanicals to moisturize and soothe skin.", image: "samples/smile.jpg", price: 1650, discount: 150, stock: 40, sold: 55, rating: 4.6, reviews: 10, category: "skin-body-care", brand: "herbalife-skin" },
-  { slug: "herbalife24-rebuild-strength-1000g", name: "Herbalife24 Rebuild Strength (1000g)", short: "24g of protein for muscle recovery after strength training.", image: "samples/woman-on-a-football-field.jpg", price: 7800, discount: 800, stock: 15, sold: 27, rating: 4.9, reviews: 6, category: "sports-nutrition", brand: "herbalife24", featured: true, freeShipping: true },
-  { slug: "herbalife24-cr7-drive-540g", name: "Herbalife24 CR7 Drive (540g)", short: "Light-tasting sports drink for hydration and endurance.", image: "samples/bike.jpg", price: 3900, discount: 400, stock: 24, sold: 33, rating: 4.7, reviews: 5, category: "sports-nutrition", brand: "herbalife24" },
-  { slug: "herbalife-shake-mate-500g", name: "ShakeMate (500g)", short: "Fat-free skimmed milk powder made to mix with Formula 1.", image: "samples/chair.png", price: 1450, discount: 0, stock: 55, sold: 110, rating: 4.5, reviews: 19, category: "weight-management" },
-  { slug: "herbalife-dino-shake-200g", name: "Dino Shake for Kids - Chocolate (200g)", short: "Nutritious chocolate shake with DHA and vitamins for growing kids.", image: "samples/two-ladies.jpg", price: 1750, discount: 150, stock: 32, sold: 48, rating: 4.8, reviews: 13, category: "protein-shakes" },
+  { slug: "demo-coffee-mug", name: "Ceramic Coffee Mug (350ml)", short: "A strong everyday mug that keeps its shine in the dishwasher.", image: "samples/cup-on-a-table.jpg", price: 350, discount: 0, stock: 60, sold: 140, rating: 4.7, reviews: 32, category: "home-kitchen", brand: "demo-home", featured: true },
+  { slug: "demo-study-chair", name: "Wooden Study Chair", short: "A light, solid chair for the desk or the dining table.", image: "samples/chair.png", price: 3900, discount: 400, stock: 15, sold: 27, rating: 4.6, reviews: 6, category: "furniture", brand: "demo-home", freeShipping: true },
+  { slug: "demo-city-bicycle", name: "City Bicycle", short: "An easy bicycle for the daily way to work or school.", image: "samples/bike.jpg", price: 14500, discount: 1000, stock: 8, sold: 12, rating: 4.8, reviews: 5, category: "sports-outdoor", brand: "demo-tech", featured: true, freeShipping: true },
+  { slug: "demo-party-balloon-set", name: "Party Balloon Set (50 pcs)", short: "Colorful balloons for birthdays and events.", image: "samples/balloons.jpg", price: 290, discount: 40, stock: 100, sold: 98, rating: 4.5, reviews: 19, category: "toys-gifts", brand: "demo-home" },
+  { slug: "demo-dessert-plate-set", name: "Dessert Plate Set (6 pcs)", short: "Six simple plates for guests and family.", image: "samples/dessert-on-a-plate.jpg", price: 950, discount: 100, stock: 25, sold: 38, rating: 4.6, reviews: 7, category: "home-kitchen", brand: "demo-home" },
+  { slug: "demo-spice-box", name: "Spice Box with 7 Jars", short: "Keeps the spices fresh and in one place.", image: "samples/food/spices.jpg", price: 680, discount: 80, stock: 45, sold: 72, rating: 4.8, reviews: 14, category: "home-kitchen", brand: "demo-home", featured: true },
 ];
 
 const slidersData = [
-  { title: "Transform Your Body & Health with Herbalife", description: "Original Herbalife nutrition shakes, energy teas & wellness supplements in Bangladesh.", link: "/shop", buttonName: "Shop Now", image: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125227/celi-app/herbalife_slider_wellness_1796125224801.jpg", order: 1 },
-  { title: "Formula 1 Nutritional Meal Replacement Shake", description: "Essential vitamins, minerals and high quality protein for your daily wellness goals.", link: "/shop", buttonName: "Explore Flavors", image: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125228/celi-app/herbalife_slider_formula1_shake_1796125228373.jpg", order: 2 },
-  { title: "Fast Home Delivery Across Bangladesh", description: "Cash on Delivery inside and outside Dhaka. 100% genuine products guaranteed.", link: "/free-shipping", buttonName: "Order Today", image: "https://res.cloudinary.com/dlciw1uzy/image/upload/v1796125230/celi-app/herbalife_slider_delivery_1796125229630.jpg", order: 3 },
+  { title: "Everything You Need, in One Shop", description: "Gadgets, fashion and home essentials at fair prices.", link: "/shop", buttonName: "Shop Now", image: "samples/landscapes/nature-mountains.jpg", order: 1 },
+  { title: "New Offers Every Week", description: "See what is on discount today.", link: "/offers", buttonName: "See Offers", image: "samples/people/kitchen-bar.jpg", order: 2 },
+  { title: "Fast Home Delivery Across Bangladesh", description: "Cash on delivery inside and outside Dhaka.", link: "/free-shipping", buttonName: "Order Today", image: "samples/bike.jpg", order: 3 },
 ];
 
 const faqsData = [
-  { title: "How do I prepare the Herbalife Formula 1 Shake?", contents: ["Mix or blend 2 scoops (approx 25g) of Formula 1 with 250ml of skimmed milk, soy milk, or cold water. Consume once or twice daily as a healthy meal replacement."] },
-  { title: "Are all the products 100% authentic and original?", contents: ["Yes, all our products are genuine Herbalife products with intact security seals and batch numbers."] },
+  { title: "How do I place an order?", contents: ["Choose a product, add it to the cart and fill in your name, phone number and address. You do not need an account."] },
+  { title: "Can I return or exchange a product?", contents: ["Yes. If the product is damaged or not what you ordered, tell us within 3 days after you received it."] },
   { title: "What payment options do you support?", contents: ["We accept Cash on Delivery (COD) all over Bangladesh, as well as bKash and Nagad mobile banking payments."] },
   { title: "How fast is the delivery service?", contents: ["Deliveries inside Dhaka typically take 24-48 hours. Deliveries outside Dhaka take 2-4 business days via courier."] },
 ];
@@ -232,7 +223,7 @@ const faqsData = [
 /* -------------------------------------------------------------------------- */
 
 async function seed() {
-  console.log("🌱 Starting Herbalife BD database seed...");
+  console.log("🌱 Starting the shop's database seed...");
 
   // 1. App settings — fill only what is missing or still the auto-created placeholder
   console.log("⚙️  App settings");
@@ -336,7 +327,7 @@ async function seed() {
     const res = await upsert("products", { slug: p.slug }, {
       name: p.name,
       shortDescription: p.short,
-      description: `<p>${p.short}</p><p>100% authentic Herbalife product with sealed packaging. Store in a cool, dry place and use as directed on the label.</p>`,
+      description: `<p>${p.short}</p><p>Checked before it is sent. Cash on delivery all over Bangladesh.</p>`,
       thumbnail: img(p.image),
       gallery: [img(p.image), img("sample.jpg")],
       price: p.price,
@@ -346,7 +337,7 @@ async function seed() {
       discountParcent: p.price ? Math.round((p.discount / p.price) * 100) : 0,
       productType: isVariant ? "variant" : "single",
       categoryId: categoryMap.get(p.category)?.id ?? null,
-      brandId: brandMap.get(p.brand ?? "herbalife-nutrition")?.id ?? null,
+      brandId: brandMap.get(p.brand)?.id ?? null,
       stock: p.stock,
       trackStock: true,
       isFreeShipping: !!p.freeShipping,
@@ -356,8 +347,8 @@ async function seed() {
       totalSold: p.sold,
       seoTitle: p.name,
       seoDescription: p.short,
-      seoKeywords: ["herbalife", p.category],
-      tags: ["herbalife", "nutrition", p.category],
+      seoKeywords: [p.category],
+      tags: [p.category],
       status: true,
       isDelete: false,
     });
@@ -406,9 +397,9 @@ async function seed() {
   // 10. Reviews
   console.log("💬 Reviews");
   const reviewsData = [
-    { slug: "herbalife-formula-1-shake-500g", rating: 5, comment: "Excellent original Formula 1 shake! Tastes amazing with chilled skim milk." },
-    { slug: "herbalife-herbal-tea-concentrate-50g", rating: 5, comment: "Great energy boost in the morning, the lemon flavor is very refreshing." },
-    { slug: "herbalife-afresh-energy-drink-mix-50g", rating: 4, comment: "Good taste and fast delivery. Product was sealed and original." },
+    { slug: "demo-wireless-headphone", rating: 5, comment: "Very clear sound, and the battery lasts for days." },
+    { slug: "demo-cotton-t-shirt", rating: 5, comment: "Soft fabric and the size was right." },
+    { slug: "demo-coffee-mug", rating: 4, comment: "Good quality and fast delivery." },
   ];
   created = 0;
   for (const r of reviewsData) {
@@ -432,18 +423,18 @@ async function seed() {
   // 11. Sample order (so the admin dashboard is not empty)
   console.log("🛒 Sample order");
   const existingOrder = await db.orm.orders.where({ invoiceNumber: "INV-2026-0001" }).first();
-  const orderProduct = productMap.get("herbalife-formula-1-shake-500g");
+  const orderProduct = productMap.get("demo-wireless-headphone");
   if (!existingOrder && orderProduct) {
     const order = await db.orm.orders.create({
       invoiceNumber: "INV-2026-0001",
       userId: customerUser?.id ?? null,
       totalItems: 1,
       totalQuantity: 2,
-      subtotal: 6900,
+      subtotal: 4400,
       discount: 0,
       shippingCharge: 70,
       tax: 0,
-      total: 6970,
+      total: 4470,
       fullName: "Mohin Rana",
       phone: "01800000000",
       address: "House 12, Road 4, Dhanmondi, Dhaka",
@@ -451,7 +442,7 @@ async function seed() {
       paymentMethod: "COD",
       paymentStatus: "PAID",
       orderStatus: "DELIVERED",
-      trackingNumber: "TRK-HL-1001",
+      trackingNumber: "TRK-DEMO-1001",
       courierName: "Steadfast Courier",
       isDeleted: false,
     });
@@ -462,9 +453,9 @@ async function seed() {
       productImage: orderProduct.thumbnail,
       productSlug: orderProduct.slug,
       quantity: 2,
-      price: 3850,
-      salePrice: 3450,
-      subtotal: 6900,
+      price: 2450,
+      salePrice: 2200,
+      subtotal: 4400,
     });
     console.log("   ✅ INV-2026-0001 created");
   } else {

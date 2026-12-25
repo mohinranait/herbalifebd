@@ -42,12 +42,15 @@ import {
   useGetProductQuestionsQuery,
 } from '@/redux/service/questions';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type Props = {
   product: IProduct;
+  /** The page is still loading and `product` is what its card knew (no description, no reviews) */
+  preview?: boolean;
 };
 
-const ProductView = ({ product }: Props) => {
+const ProductView = ({ product, preview = false }: Props) => {
   const t = useTranslation();
   const router = useRouter();
   const { data: appSetting } = useGetAppSettingQuery();
@@ -68,12 +71,12 @@ const ProductView = ({ product }: Props) => {
 
   const { data: getComments } = useGetCommentByProductIdQuery(
     { productId: product?.id || '1', params: 'accessMode=public' },
-    { skip: !product?.id }
+    { skip: preview || !product?.id }
   );
   const reviews = getComments?.data || [];
 
   const { data: questionsRes } = useGetProductQuestionsQuery(product?.id || '', {
-    skip: !product?.id,
+    skip: preview || !product?.id,
   });
   const [askQuestion, { isLoading: askingQuestion }] = useAskProductQuestionMutation();
   const questions = questionsRes?.data || [];
@@ -310,7 +313,7 @@ const ProductView = ({ product }: Props) => {
   const trackedProductIdRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
-    if (!product?.id || !appSetting?.tracking) return;
+    if (preview || !product?.id || !appSetting?.tracking) return;
     if (trackedProductIdRef.current === product.id) return;
     trackedProductIdRef.current = product.id;
 
@@ -335,7 +338,7 @@ const ProductView = ({ product }: Props) => {
       brand: typeof product.brand === 'object' ? product.brand?.name : undefined,
       variant: isVariant ? product.variations?.[0]?.name : undefined,
     });
-  }, [product, appSetting?.tracking, isVariant]);
+  }, [preview, product, appSetting?.tracking, isVariant]);
 
   const computedPricing = isVariant
     ? computeEffectivePrice(
@@ -917,7 +920,13 @@ const ProductView = ({ product }: Props) => {
               </section>
             )}
 
-            {product?.description ? (
+            {preview ? (
+              <div className="space-y-2.5" aria-hidden>
+                <Skeleton className="h-4 w-full rounded" />
+                <Skeleton className="h-4 w-11/12 rounded" />
+                <Skeleton className="h-4 w-3/4 rounded" />
+              </div>
+            ) : product?.description ? (
               <ViewHTML htmlText={product.description} />
             ) : product?.shortDescription ? (
               <p>{product.shortDescription}</p>

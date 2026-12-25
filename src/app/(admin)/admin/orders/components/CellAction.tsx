@@ -16,6 +16,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useGetAppSettingQuery } from '@/redux/service/setting';
 import { formateDownloadInvoice } from '@/app/(root)/dashboard/orders/[orderId]/components/download-invoice';
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
 
 const CellAction = ({ data }: Props) => {
   const router = useRouter();
+  const { data: settings } = useGetAppSettingQuery();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [deleteOrder, { isLoading: deleteLoading }] = useDeleteOrderMutation();
@@ -48,7 +50,7 @@ const CellAction = ({ data }: Props) => {
     if (!data) return;
     setIsDownloading(true);
     try {
-      await formateDownloadInvoice(data);
+      await formateDownloadInvoice(data, settings);
       toast.success(`Invoice for #${data.invoiceNumber} downloaded!`);
     } catch (error) {
       console.error("Invoice generation failed:", error);

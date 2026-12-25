@@ -5,7 +5,7 @@ import { priceOrNull, wholeNumber } from "@/lib/product-input";
 import { measurementColumns } from "@/lib/product-measurements";
 import { productSlug } from "@/lib/slug";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
-import { db } from "@/prisma/db";
+import { db, expireProductPages } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 
 type StockInput = { stock?: number | string | null; stockBefore?: number | string | null };
@@ -133,6 +133,9 @@ export async function PATCH(
       ).finalPrice;
     }
 
+    // The page at the old address must not stay around
+    if (slug !== existingProduct.slug) await expireProductPages(existingProduct.slug);
+
     await db.orm.public.Product.where({ id }).update({
       name: body.name !== undefined ? body.name : existingProduct.name,
       slug,
@@ -229,6 +232,9 @@ export async function PATCH(
         const outOfStep = wholeNumber(existingProduct.stock) - totalStock(existingVars);
         await changeStock("Product", existingProduct, stockChange - outOfStep);
       }
+
+      // The page may have been made anew while the variations above were still being saved
+      await expireProductPages(slug);
     }
 
     const updated = await db.orm.public.Product

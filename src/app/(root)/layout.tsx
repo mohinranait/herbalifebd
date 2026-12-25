@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getAppSettingForMeta();
   
   // আপনার ডোমেইন বা BASE_URL ভ্যালিড তা নিশ্চিত করুন
-  const siteUrl = BASE_URL || "https://banglababa.com"; 
+  const siteUrl = BASE_URL || "http://localhost:3000";
 
    const imageUrl = settings?.ogImage || settings?.logo || '';
 
@@ -45,8 +45,8 @@ export async function generateMetadata(): Promise<Metadata> {
     // ১. এটি অবশ্যই যোগ করতে হবে
     metadataBase: new URL(siteUrl), 
 
-    title: settings?.metaTitle || settings?.siteName || "My ecommerce Website",
-    description: settings?.metaDescription || settings?.siteDescription || "description",
+    title: settings?.metaTitle || settings?.siteName || "Online Store",
+    description: settings?.metaDescription || settings?.siteDescription || "Online shopping in Bangladesh with cash on delivery.",
     keywords: settings?.metaKeyword || '',
     icons: {
       icon: settings?.favicon || "/favicon.ico",
@@ -66,7 +66,7 @@ export async function generateMetadata(): Promise<Metadata> {
           type: imageType,
           width: 1200,
           height: 630,
-          alt: settings?.siteName || "Poultry Equipment",
+          alt: settings?.siteName || "Online store",
         },
       ],
     },

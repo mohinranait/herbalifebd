@@ -2,13 +2,13 @@
 
 import React from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { Star } from 'lucide-react';
 import { IProduct } from '@/redux/service/products/type';
 import { CURRENCY } from '@/lib/envSecret';
 import findProductImage from '@/hooks/useFindProductImage';
 import { getSingleProductPrice } from '@/hooks/useGerPrice';
 import { showTwoDecimals } from '@/lib/helpers';
+import ProductLink from './ProductLink';
 import { useTranslation } from '@/hooks/useTranslation';
 
 type Props = {
@@ -23,7 +23,6 @@ const HorizontalProductCard = ({ product }: Props) => {
   const t = useTranslation();
   const {
     name,
-    slug,
     productType,
     variations,
     ratingsAverage,
@@ -65,8 +64,8 @@ const HorizontalProductCard = ({ product }: Props) => {
   const isStockOut = product?.trackStock !== false && (stock ?? 0) <= 0;
 
   return (
-    <Link
-      href={`/products/${slug}`}
+    <ProductLink
+      product={product}
       className="group relative bg-white border border-slate-200/90 hover:border-brand rounded-2xl p-2.5 sm:p-3 transition-all duration-300 hover:shadow-sm flex items-center gap-2.5 sm:gap-3.5 block overflow-hidden"
     >
       {/* Product Image */}
@@ -134,7 +133,7 @@ const HorizontalProductCard = ({ product }: Props) => {
           )}
         </div>
       </div>
-    </Link>
+    </ProductLink>
   );
 };
 

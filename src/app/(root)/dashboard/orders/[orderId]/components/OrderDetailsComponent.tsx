@@ -63,7 +63,7 @@ export default function OrderDetailsComponent({ orderId }: Props) {
     if (!order) return;
     setIsDownloading(true);
     try {
-      await formateDownloadInvoice(order);
+      await formateDownloadInvoice(order, settingData);
       toast.success("ইনভয়েস সফলভাবে ডাউনলোড হয়েছে!");
     } catch (error) {
       console.error("PDF generation failed:", error);
@@ -103,8 +103,7 @@ export default function OrderDetailsComponent({ orderId }: Props) {
     );
   }
 
-  const whatsappPhone =
-    formatWhatsappNumber(settingData?.contactPhone || "") || "8801728068200";
+  const whatsappPhone = formatWhatsappNumber(settingData?.contactPhone || "");
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-10">
@@ -335,7 +334,7 @@ export default function OrderDetailsComponent({ orderId }: Props) {
           <Method payment={order.payment} />
 
           {/* Need Help Box */}
-          <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-100 flex items-start gap-2.5">
+          {whatsappPhone && <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-100 flex items-start gap-2.5">
             <div className="w-8 h-8 rounded-md bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
               <WhatsAppIcon className="w-4 h-4 fill-current" />
             </div>
@@ -358,7 +357,7 @@ export default function OrderDetailsComponent({ orderId }: Props) {
                 <span>→</span>
               </a>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

@@ -25,9 +25,9 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   ChevronsUpDown,
   ExternalLink,
-  Leaf,
   LogOut,
   Settings,
+  ShoppingBag,
   Store,
   User,
 } from "lucide-react";
@@ -36,6 +36,7 @@ import { sidebarData } from "../constants/nav-bar";
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { userLogout } from "@/redux/features/authSlice";
 import { useLogoutMutation } from "@/redux/service/auth";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,8 @@ const AppSidebar = ({ state }: PropTypes) => {
   const { user } = useAppSelector((state) => state.auth);
   const router = useRouter();
   const [logoutUser] = useLogoutMutation();
+  const { data: settings } = useGetAppSettingQuery();
+  const siteName = settings?.siteName || "Online Store";
   const dispatch = useAppDispatch();
 
   const handleLogout = () => {
@@ -76,14 +79,14 @@ const AppSidebar = ({ state }: PropTypes) => {
             {isCollapsed ? (
               <SidebarMenuButton
                 asChild
-                tooltip="HerbalifeBD Admin"
+                tooltip={`${siteName} Admin`}
                 className="size-8 p-0 flex items-center justify-center rounded-lg hover:bg-accent"
               >
                 <Link
                   href="/admin"
                   className="flex items-center justify-center size-8 rounded-lg bg-primary text-primary-foreground shadow-xs"
                 >
-                  <Leaf className="size-4" />
+                  <ShoppingBag className="size-4" />
                 </Link>
               </SidebarMenuButton>
             ) : (
@@ -92,14 +95,14 @@ const AppSidebar = ({ state }: PropTypes) => {
                 className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-accent/60 transition-colors group"
               >
                 <div className="flex items-center justify-center size-8 rounded-lg bg-primary text-primary-foreground shadow-xs group-hover:scale-105 transition-transform shrink-0">
-                  <Leaf className="size-4" />
+                  <ShoppingBag className="size-4" />
                 </div>
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-base tracking-tight text-foreground">
-                      Herbalife<span className="text-primary font-extrabold">BD</span>
+                    <span className="truncate font-bold text-base tracking-tight text-foreground" title={siteName}>
+                      {siteName}
                     </span>
-                    <span className="rounded-full bg-primary/10 px-1.5 py-0.2 text-[9px] font-bold text-primary uppercase border border-primary/20">
+                    <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.2 text-[9px] font-bold text-primary uppercase border border-primary/20">
                       Admin
                     </span>
                   </div>

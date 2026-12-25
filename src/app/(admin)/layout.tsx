@@ -4,14 +4,14 @@ import { BASE_URL } from "@/lib/envSecret";
 import { getAppSetting } from "@/lib/get-app-setting";
 import { Metadata } from "next";
 import React, { Suspense } from "react";
-import { Leaf } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import PersistReady from "@/providers/PersistReady";
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getAppSetting();
 
   return {
-    title: `Admin Portal - ${settings?.siteName || "HerbalifeBD"}`,
+    title: `Admin Portal - ${settings?.siteName || "Online Store"}`,
     description: settings?.metaDescription || settings?.siteDescription || "Admin dashboard and ecommerce management portal.",
     keywords: settings?.metaKeyword || "",
     icons: {
@@ -32,7 +32,7 @@ const AdminLoadingFallback = () => (
   <div className="flex h-screen w-full items-center justify-center bg-background">
     <div className="flex flex-col items-center gap-3">
       <div className="size-11 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/25 animate-pulse">
-        <Leaf className="size-6" />
+        <ShoppingBag className="size-6" />
       </div>
       <div className="flex items-center gap-1.5 mt-1">
         <span className="size-2 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]" />

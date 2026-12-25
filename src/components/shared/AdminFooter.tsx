@@ -3,16 +3,18 @@
 import React from "react";
 import Link from "next/link";
 import { ExternalLink, ShieldCheck, Heart } from "lucide-react";
+import { useGetAppSettingQuery } from "@/redux/service/setting";
 
 export const AdminFooter = () => {
   const currentYear = new Date().getFullYear();
+  const { data: settings } = useGetAppSettingQuery();
 
   return (
     <footer className="mt-auto w-full border-t border-border/80 bg-white/95 backdrop-blur-sm transition-colors">
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3.5 sm:px-6 text-xs text-muted-foreground">
         {/* Left: Brand & Copyright */}
         <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
-          <span className="font-medium text-foreground">HerbalifeBD Admin</span>
+          <span className="font-medium text-foreground">{settings?.siteName || "Online Store"} Admin</span>
           <span className="text-muted-foreground/40">•</span>
           <span>© {currentYear} All rights reserved.</span>
           <span className="hidden md:inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary border border-primary/20">

@@ -178,7 +178,7 @@ export default function CategoryForm({
               Category Name <span className="text-red-500">*</span>
             </Label>
             <Input
-              placeholder="e.g. Health Supplements"
+              placeholder="e.g. Electronics & Gadgets"
               className="h-9 text-xs rounded-md"
               {...form.register("name")}
             />
@@ -194,7 +194,7 @@ export default function CategoryForm({
               URL Slug <span className="text-red-500">*</span>
             </Label>
             <Input
-              placeholder="health-supplements"
+              placeholder="electronics-gadgets"
               className="h-9 text-xs rounded-md"
               {...form.register("slug")}
             />

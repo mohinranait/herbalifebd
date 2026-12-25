@@ -10,6 +10,7 @@ import "@/redux/service/categories";
 import "@/redux/service/sliders";
 import "@/redux/service/brand";
 import "@/redux/service/comments";
+import "@/redux/service/questions";
 import "@/redux/client/products";
 
 export type QueryEntry = {
