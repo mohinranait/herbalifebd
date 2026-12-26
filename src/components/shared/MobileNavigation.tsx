@@ -45,7 +45,8 @@ export default function BottomNav() {
 ];
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white backdrop-blur-lg md:hidden">
+    // Gives its place to the add to cart / buy now bar of a product page
+    <div className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white backdrop-blur-lg md:hidden [body:has([data-buy-bar])_&]:hidden">
       <nav className="flex items-center justify-around py-2">
         {navItems.map((item) => {
           const isActive = pathname === item.href;

@@ -4,6 +4,9 @@
  *
  *   npm run db:indexes              only looks: what is missing, what stands in the way
  *   npm run db:indexes -- --apply   creates the missing ones; never changes or deletes any data
+ *
+ * A field that became optional (the phone number, since there is a login with Google) had an index
+ * that takes only one row without a value: it is replaced by one that looks at filled values only.
  */
 import "dotenv/config";
 import mongoose from "mongoose";
@@ -39,15 +42,17 @@ async function main() {
     Object.entries(collections).map(async ([name, collection]) => {
       const rows = db.collection(name);
       const existing = await rows.indexes().catch(() => []); // the collection does not exist yet
-      const known = new Set(existing.map((index) => JSON.stringify(index.key)));
 
       for (const index of collection.indexes ?? []) {
         const key = Object.fromEntries(index.keys.map(({ field, direction }) => [field, direction]));
         const label = `${name}.${index.name}${index.unique ? " (unique)" : ""}`;
-        if (known.has(JSON.stringify(key))) continue;
-        missing += 1;
-
         const filled = Object.fromEntries(optionalKeys(collection, index).map((field) => [field, { $exists: true, $type: "string" }]));
+        const onlyFilled = Boolean(index.unique) && Object.keys(filled).length > 0;
+
+        const current = existing.find((other) => JSON.stringify(other.key) === JSON.stringify(key));
+        const tooStrict = Boolean(current?.unique) && onlyFilled && !current?.partialFilterExpression;
+        if (current && !tooStrict) continue;
+        missing += 1;
         if (index.unique) {
           const twice = await rows
             .aggregate([
@@ -66,12 +71,14 @@ async function main() {
 
         if (apply) {
           await rows.createIndex(key, {
-            name: index.name,
+            name: current ? `${index.name}_filled` : index.name,
             ...(index.unique ? { unique: true } : {}),
-            ...(index.unique && Object.keys(filled).length > 0 ? { partialFilterExpression: filled } : {}),
+            ...(onlyFilled ? { partialFilterExpression: filled } : {}),
           });
+          // Only now, so that the values are never without a unique index
+          if (current?.name) await rows.dropIndex(current.name);
         }
-        console.log(`${apply ? "created" : "missing"} ${label}`);
+        console.log(`${apply ? "created" : "missing"} ${label}${current ? " in place of the stricter one" : ""}`);
       }
     })
   );

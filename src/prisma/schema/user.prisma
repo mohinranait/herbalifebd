@@ -3,8 +3,13 @@
 model User {
   id        ObjectId           @id @map("_id")
   name      String
-  phone     String             @unique
-  password  String
+  // An account made with Google or Facebook has no phone number and no password
+  phone     String?            @unique
+  password  String?
+  email     String?
+  // The id of the person at Google / Facebook
+  googleId   String?           @unique
+  facebookId String?           @unique
   role      String?
   status    String?
   createdAt temporal.CreatedAt

@@ -14,7 +14,7 @@ import ThemeStyle from '@/components/shared/ThemeStyle'
 import TrackingScripts from '@/components/shared/TrackingScripts'
 import { BASE_URL } from '@/lib/envSecret'
 import { getAppSetting, getAppSettingForMeta } from '@/lib/get-app-setting'
-import { getBrandList, getCategoryList, safe } from '@/lib/storefront-data'
+import { getBrandList, getCategoryList, hasOffers, safe } from '@/lib/storefront-data'
 import QueryHydrator from '@/providers/QueryHydrator'
 import { Metadata } from 'next'
 import React, { Suspense } from 'react'
@@ -41,6 +41,11 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
 
+  const codeOf = (pasted?: string | null) =>
+    pasted?.match(/content=["']([^"']+)/)?.[1] || (pasted?.includes("<") ? "" : pasted?.trim());
+  const googleCode = codeOf(settings?.tracking?.googleSiteVerification);
+  const facebookCode = codeOf(settings?.tracking?.metaDomainVerification);
+
   return {
     // ১. এটি অবশ্যই যোগ করতে হবে
     metadataBase: new URL(siteUrl), 
@@ -55,28 +60,24 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       type: "website",
-      url: siteUrl, // BASE_URL এর জায়গায় ভেরিয়েবলটি ব্যবহার করুন
       siteName: settings?.siteName,
       title: settings?.metaTitle,
       description: settings?.metaDescription,
-      images: [
-         {
-          url: imageUrl || '',
-          secureUrl: imageUrl || '', // HTTPS লিংকের জন্য এটি সাহায্য করে
-          type: imageType,
-          width: 1200,
-          height: 630,
-          alt: settings?.siteName || "Online store",
-        },
-      ],
+      images: imageUrl
+        ? [
+            {
+              url: imageUrl,
+              secureUrl: imageUrl, // HTTPS লিংকের জন্য এটি সাহায্য করে
+              type: imageType,
+              alt: settings?.siteName || "Online store",
+            },
+          ]
+        : [],
     },
-    ...(settings?.tracking?.metaDomainVerification
-      ? {
-          other: {
-            "facebook-domain-verification": settings.tracking.metaDomainVerification,
-          },
-        }
-      : {}),
+    // Google Search Console (Admin → Settings → SEO): the code, or the whole tag it stands in
+    ...(googleCode ? { verification: { google: googleCode } } : {}),
+    // Meta Business Suite → Brand safety → Domains: the code or the whole tag as well
+    ...(facebookCode ? { other: { "facebook-domain-verification": facebookCode } } : {}),
   };
 }
 
@@ -87,10 +88,11 @@ type Props = {
 const MyRootLayout = async ({ children }: Props) => {
   // Loaded once on the server (cached) and handed to the header, logo, marquee,
   // mobile menu, floating buttons... so none of them fetches after the page loads.
-  const [settings, categories, brands] = await Promise.all([
+  const [settings, categories, brands, offers] = await Promise.all([
     getAppSetting(),
     safe(getCategoryList(), null),
     safe(getBrandList(30), null),
+    safe(hasOffers(), false),
   ]);
   // The links to the brands on the home page: only while there are some
   const hasBrands = Boolean(brands?.data?.length);
@@ -104,13 +106,13 @@ const MyRootLayout = async ({ children }: Props) => {
       <QueryHydrator
         entries={[
           { endpointName: 'getAppSetting', value: settings },
-          { endpointName: 'getCategories', arg: 'status=true&isDelete=false', value: categories },
+          { endpointName: 'getCategories', arg: 'status=true&isDelete=false&hasProducts=true', value: categories },
         ]}
       />
-      <Header hasBrands={hasBrands} />
+      <Header hasBrands={hasBrands} hasOffers={offers} />
       {/* <EcommerceHeader /> */}
       {children}
-      <Footer hasBrands={hasBrands} />
+      <Footer hasBrands={hasBrands} hasOffers={offers} />
       <BottomNav />
       <EcommerceCartDrawer />
       <ScrollToTop />

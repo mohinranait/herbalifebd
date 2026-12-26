@@ -56,6 +56,7 @@ const modelToCollectionMap: Record<string, string> = {
   Expense: "expenses",
   SiteTranslation: "site_translations",
   Coupon: "coupons",
+  OfferLock: "offer_locks",
   ProductQuestion: "product_questions",
   Reseller: "resellers",
 };
@@ -175,6 +176,7 @@ const CACHE_RULES: Record<string, CacheRule> = {
   brands: { expire: [TAG.brands] },
   sliders: { expire: [TAG.sliders] },
   app_settings: { expire: [TAG.setting] },
+  app_configs: { expire: [TAG.config] },
   comments: { row: (c) => (c.productId ? commentsTag(c.productId) : null), anyRow: TAG.comments },
   faqs: { expire: [TAG.faqs] },
   site_contents: { expire: [TAG.siteContent] },

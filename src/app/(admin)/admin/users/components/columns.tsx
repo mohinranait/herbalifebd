@@ -30,7 +30,7 @@ const tableColumns = ({ type = 'active' }: { type: "active" | "deleted" }) => {
       cell: ({ row }) => {
         const userData = row.original;
         return <div className="flex items-center gap-1">
-          <p>{userData?.phone}</p>
+          <p>{userData?.phone || userData?.email || "Google / Facebook account"}</p>
         </div>
       }
     },

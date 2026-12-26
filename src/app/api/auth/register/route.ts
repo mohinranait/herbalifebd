@@ -1,3 +1,4 @@
+import { startSession } from "@/lib/login-session";
 import { isDuplicateError } from "@/lib/orm-types";
 import { db } from "@/prisma/db";
 import { PHONE_MESSAGE, normalizePhone } from "@/lib/phone";
@@ -65,11 +66,14 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    // Whoever makes an account is logged in with it at once
+    const response = NextResponse.json({
       success: true,
       message: "User registered successfully",
       data: user,
     });
+    startSession(response, user);
+    return response;
   } catch (error: any) {
     // Sent twice at the same moment: the database refused the second one
     if (isDuplicateError(error)) {

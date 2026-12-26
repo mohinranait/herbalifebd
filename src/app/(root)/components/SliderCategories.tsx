@@ -17,7 +17,7 @@ const ARROW =
   'hidden h-9 w-9 border border-slate-200 bg-white text-slate-700 hover:border-brand hover:bg-white hover:text-brand disabled:hidden md:inline-flex';
 
 const SliderCategories = () => {
-  const { data, isLoading } = useGetCategoriesQuery('page=1&limit=20&isDelete=false&status=true');
+  const { data, isLoading } = useGetCategoriesQuery('page=1&limit=20&isDelete=false&status=true&hasProducts=true');
   const categories = getDisplayCategories(data?.data);
 
   if (!isLoading && categories.length === 0) {

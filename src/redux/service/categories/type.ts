@@ -29,6 +29,12 @@ export interface ICategoryResponse {
   data: ICategory;
 }
 
+export interface ICategoryOrderResponse {
+  success: boolean;
+  message?: string;
+  data: { id: string; priority: number }[];
+}
+
 export interface ICategoryListResponse {
   data: ICategory[]
   meta: IMetaPagination;

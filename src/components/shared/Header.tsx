@@ -19,7 +19,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 
-export default function Header({ hasBrands = false }: { hasBrands?: boolean }) {
+export default function Header({ hasBrands = false, hasOffers = false }: { hasBrands?: boolean; hasOffers?: boolean }) {
   const t = useTranslation();
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -32,7 +32,7 @@ export default function Header({ hasBrands = false }: { hasBrands?: boolean }) {
   const dispatch = useAppDispatch();
   const router = useRouter();
 
-  const { data: categoryData } = useGetCategoriesQuery("status=true&isDelete=false");
+  const { data: categoryData } = useGetCategoriesQuery("status=true&isDelete=false&hasProducts=true");
   const categories = categoryData?.data || [];
 
   // Focus input when mobile search is opened
@@ -69,7 +69,7 @@ export default function Header({ hasBrands = false }: { hasBrands?: boolean }) {
           <div className="flex items-center justify-between gap-2 sm:gap-4 md:gap-6">
             {/* Mobile: hamburger left, logo in the middle, search right. The first and the
                 last are equally wide, so the logo stays centered. */}
-            <MobileMenu hasBrands={hasBrands} />
+            <MobileMenu hasBrands={hasBrands} hasOffers={hasOffers} />
             <div className="flex md:hidden min-w-0">
               <HeaderLogo />
             </div>
@@ -83,13 +83,15 @@ export default function Header({ hasBrands = false }: { hasBrands?: boolean }) {
                 <CategoryMenu categories={categories} />
 
                 {/* Flash Sale */}
-                <Link
-                  href="/offers"
-                  className="flex items-center gap-1 hover:text-brand transition-colors"
-                >
-                  <Zap className="w-4 h-4 text-brand fill-brand" />
-                  <span>{t["flash-sale"] || "ফ্ল্যাশ সেল"}</span>
-                </Link>
+                {hasOffers && (
+                  <Link
+                    href="/offers"
+                    className="flex items-center gap-1 hover:text-brand transition-colors"
+                  >
+                    <Zap className="w-4 h-4 text-brand fill-brand" />
+                    <span>{t["flash-sale"] || "ফ্ল্যাশ সেল"}</span>
+                  </Link>
+                )}
 
                 {/* All Products */}
                 <Link

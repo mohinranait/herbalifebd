@@ -15,7 +15,7 @@ const CallButton = () => {
       onClick={() => trackContactClick(appSetting?.tracking, "phone", "Floating Call")}
       className={`flex md:hidden 
         cursor-pointer
-        fixed bottom-20 right-5 z-50
+        fixed bottom-20 [body:has([data-buy-bar])_&]:bottom-28 right-5 z-50
         w-11 h-11 rounded-full
         bg-white ring-1 ring-primary text-primary
         shadow-lg border

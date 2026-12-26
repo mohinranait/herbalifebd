@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     const [total, users] = await Promise.all([
       collection.count(),
       collection
-        .select("id", "name", "phone", "role", "status", "createdAt", "updatedAt")
+        .select("id", "name", "phone", "email", "role", "status", "createdAt", "updatedAt")
         .orderBy((u: { createdAt: { desc: () => unknown } }) => u.createdAt.desc())
         .offset(skip)
         .limit(limit)

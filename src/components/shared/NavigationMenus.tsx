@@ -7,6 +7,7 @@ import { Card } from "../ui/card";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
 import { ICategory } from "@/redux/service/categories/type";
 import Image from "next/image";
+import { categoryHref } from "@/lib/category-link";
 import { PRODUCT_IMG } from "@/lib/default-import";
 
 
@@ -82,7 +83,7 @@ const NavigationMenus = () => {
                     <div key={category.slug}>
                       {/* Parent */}
                       <Link
-                        href={`/shop?category=${category.id}`}
+                        href={categoryHref(category)}
                         className="text-sm font-semibold text-gray-900 hover:text-primary transition flex gap-1 items-center"
                       >
                         <Image src={category?.thumbnail || `/${PRODUCT_IMG}`} width={20} height={20} alt={category?.name} className="w-5 h-5 rounded-md" />
@@ -94,7 +95,7 @@ const NavigationMenus = () => {
                         {category.children.map((child) => (
                           <Link
                             key={child?.id}
-                            href={`/shop?category=${child.id}`}
+                            href={categoryHref(child)}
                             className=" text-sm text-muted-foreground hover:text-primary flex gap-1 items-center transition "
                           >
                             <HandHeart size={14} />

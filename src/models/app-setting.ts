@@ -23,6 +23,8 @@ export interface ITrackingSettings {
   metaCapiAccessToken?: string;
   metaTestEventCode?: string;
   metaDomainVerification?: string;
+  /** The code of Google Search Console ("HTML tag") */
+  googleSiteVerification?: string;
 
   gtmEnabled?: boolean;
   gtmContainerId?: string;
@@ -145,6 +147,13 @@ export interface IAppSettings extends Document {
   maintenanceMessage: string;
 
   tracking?: ITrackingSettings;
+
+  // The discount for customers with an account
+  registerOffer?: {
+    enabled?: boolean;
+    percent?: number;
+    firstOrderOnly?: boolean;
+  } | null;
 
   updatedBy: mongoose.Types.ObjectId;
   createdAt: Date;
@@ -287,6 +296,12 @@ const appSettingsSchema = new Schema<IAppSettings>(
         lead: { type: Boolean, default: true },
         completeRegistration: { type: Boolean, default: true },
       },
+    },
+
+    registerOffer: {
+      enabled: { type: Boolean, default: false },
+      percent: { type: Number, default: 10 },
+      firstOrderOnly: { type: Boolean, default: true },
     },
 
     updatedBy: { type: Schema.Types.ObjectId, ref: "Admin" },

@@ -1,8 +1,9 @@
 "use client";
 
 import { Input } from "@/components/ui/input";
-import { useAppDispatch } from "@/hooks/hooks";
-import { setLoginModalTab } from "@/redux/features/uiSlice";
+import SocialLogin from "@/components/shared/SocialLogin";
+import { useAfterLogin } from "@/hooks/useAfterLogin";
+import { useRegisterOffer } from "@/hooks/useRegisterOffer";
 import { useRegisterMutation } from "@/redux/service/auth";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
 import { trackCompleteRegistration } from "@/lib/tracking";
@@ -12,7 +13,7 @@ import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { Eye, EyeOff, Lock, UserPlus, Phone, User } from "lucide-react";
+import { Eye, EyeOff, Gift, Lock, UserPlus, Phone, User } from "lucide-react";
 
 type RegisterFormProps = {
   onSwitchToLogin?: () => void;
@@ -21,7 +22,8 @@ type RegisterFormProps = {
 
 const RegisterForm = ({ onSwitchToLogin, hideHeader = false }: RegisterFormProps) => {
   const [showPassword, setShowPassword] = useState(false);
-  const dispatch = useAppDispatch();
+  const afterLogin = useAfterLogin();
+  const { percent, firstOrderOnly, forGuest } = useRegisterOffer();
   const { data: appSetting } = useGetAppSettingQuery();
   const [register, { isLoading }] = useRegisterMutation();
 
@@ -37,7 +39,7 @@ const RegisterForm = ({ onSwitchToLogin, hideHeader = false }: RegisterFormProps
   const onSubmit = async (data: TRegisterInputs) => {
     try {
       const res = await register(data).unwrap();
-      const createdId = (res as { data?: { id?: string } })?.data?.id;
+      const createdId = res.data.id;
       trackCompleteRegistration(appSetting?.tracking, createdId, {
         userId: createdId,
         fullName: data.name,
@@ -45,11 +47,8 @@ const RegisterForm = ({ onSwitchToLogin, hideHeader = false }: RegisterFormProps
         country: "bd",
       });
 
-      toast.success("অ্যাকাউন্ট তৈরি সফল হয়েছে! অনুগ্রহ করে লগইন করুন।");
-      dispatch(setLoginModalTab({ tabValue: "login" }));
-      if (onSwitchToLogin) {
-        onSwitchToLogin();
-      }
+      toast.success("অ্যাকাউন্ট তৈরি সফল হয়েছে! আপনি এখন লগইন করা আছেন।");
+      afterLogin(res.data);
     } catch (err: any) {
       console.error("Failed to register:", err);
       const fetchError = err as { data?: { error?: string } };
@@ -84,6 +83,17 @@ const RegisterForm = ({ onSwitchToLogin, hideHeader = false }: RegisterFormProps
           </p>
         </div>
       )}
+
+      {forGuest && (
+        <p className="mb-4 flex items-center gap-2 rounded-xl border border-dashed border-brand bg-brand-light px-3 py-2.5 text-xs font-semibold text-slate-800 sm:text-sm">
+          <Gift className="h-4 w-4 shrink-0 text-brand" />
+          <span>
+            {firstOrderOnly ? "আপনার প্রথম অর্ডারে" : "আপনার অর্ডারে"} {percent.toLocaleString("bn-BD")}% ছাড় পাবেন
+          </span>
+        </p>
+      )}
+
+      <SocialLogin />
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         {/* Full Name */}

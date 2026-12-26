@@ -21,10 +21,19 @@ import {
   UserPlus,
 } from "lucide-react";
 
+// Why a login with Google or Facebook did not work
+const SOCIAL_MESSAGES: Record<string, string> = {
+  banned: "আপনার অ্যাকাউন্টটি বন্ধ করা আছে। অনুগ্রহ করে আমাদের সাথে যোগাযোগ করুন।",
+  expired: "লগইনের সময় শেষ হয়ে গেছে। অনুগ্রহ করে আবার চেষ্টা করুন।",
+  off: "এই লগইন এখন চালু নেই। মোবাইল নম্বর দিয়ে লগইন করুন।",
+  failed: "লগইন করা যায়নি। আবার চেষ্টা করুন অথবা মোবাইল নম্বর দিয়ে লগইন করুন।",
+};
+
 function UserAuthContent() {
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") === "register" ? "register" : "login";
   const [activeTab, setActiveTab] = useState<"login" | "register">(initialTab);
+  const socialMessage = SOCIAL_MESSAGES[searchParams.get("social") ?? ""];
 
   const { user } = useAppSelector((state) => state.auth);
   const dispatch = useAppDispatch();
@@ -177,6 +186,12 @@ function UserAuthContent() {
                 <HeaderLogo />
               </div>
             </div>
+
+            {socialMessage && (
+              <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 sm:text-sm">
+                {socialMessage}
+              </p>
+            )}
 
             {/* Login vs Register Switcher */}
             <div className="grid grid-cols-2 p-1.5 bg-slate-100/90 border border-slate-200/80 rounded-2xl mb-6 gap-1.5">

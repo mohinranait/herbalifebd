@@ -1,6 +1,6 @@
 "use client";
 
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import LoginForm from "../../app/(root)/components/login-form";
 import RegisterForm from "@/app/(root)/components/register-form";
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
@@ -17,7 +17,9 @@ const LoginModal = () => {
       open={isOpen}
       onOpenChange={(open) => dispatch(setLoginModalOpen({ isOpen: open }))}
     >
-      <DialogContent className="p-6 sm:p-8 max-w-md w-full rounded-3xl border border-slate-200 shadow-2xl">
+      {/* Scrolls inside itself where the screen is shorter than the form */}
+      <DialogContent className="p-6 sm:p-8 max-w-md w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border border-slate-200 shadow-2xl">
+        <DialogTitle className="sr-only">লগইন বা রেজিস্ট্রেশন</DialogTitle>
         {/* Login vs Register Switcher */}
         <div className="grid grid-cols-2 p-1.5 bg-slate-100/90 border border-slate-200/80 rounded-2xl mb-6 gap-1.5">
           <button

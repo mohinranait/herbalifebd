@@ -10,7 +10,8 @@ const AdminMainLayout = ({ children }: { children: ReactNode }) => {
   const { state, setOpen } = useSidebar();
 
   return (
-    <div className="min-h-screen w-full flex bg-background text-foreground overflow-x-hidden">
+    // "clip" and not "hidden": that one makes a scroll box of its own, and the header would not stay in place
+    <div className="min-h-screen w-full flex bg-background text-foreground overflow-x-clip">
       <AppSidebar setOpen={setOpen} state={state} />
 
       <div

@@ -11,6 +11,8 @@ import {
   safe,
 } from '@/lib/storefront-data';
 import { getAppSetting } from '@/lib/get-app-setting';
+import { categoryHref } from '@/lib/category-link';
+import { breadcrumbJsonLd } from '@/lib/json-ld';
 import { productJsonLd } from '@/lib/product-jsonld';
 import { shopContact } from '@/lib/shop-contact';
 import QueryHydrator from '@/providers/QueryHydrator';
@@ -36,6 +38,12 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 const loadProduct = async (slug: string) =>
   (await getProductBySlug(decodeURIComponent(slug))) as IProduct | null;
 
+/** The first words of a text from the editor, without its tags. */
+const textStart = (html: string | null | undefined) => {
+  const text = (html || '').slice(0, 5000).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  return text.length > 155 ? `${text.slice(0, 155).replace(/\s\S*$/, '')}…` : text;
+};
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const product = await loadProduct(slug);
@@ -45,7 +53,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const image = product?.gallery?.[0] || '';
 
   const title = product?.seoTitle || product?.name;
-  const description = product?.seoDescription || product?.shortDescription || '';
+  const description =
+    product.seoDescription ||
+    product.shortDescription ||
+    textStart(product.description) ||
+    `${product.name} অনলাইনে অর্ডার করুন, সারা বাংলাদেশে হোম ডেলিভারি।`;
 
   return {
     title,
@@ -104,6 +116,18 @@ const ProductDetails = async ({ params }: Props) => {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: productJsonLd(product, shopContact(settings).name) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: breadcrumbJsonLd([
+            { name: 'শপ', path: '/shop' },
+            ...(typeof product.category === 'object' && product.category
+              ? [{ name: product.category.name, path: categoryHref(product.category) }]
+              : []),
+            { name: product.name, path: `/products/${encodeURIComponent(product.slug)}` },
+          ]),
+        }}
       />
       {/* Reviews and questions arrive inside the HTML: their tabs render at once */}
       <QueryHydrator

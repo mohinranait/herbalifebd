@@ -1,6 +1,9 @@
 import { categorySchema } from "@/components/validations/categories";
+import { sortCategories } from "@/lib/category-order";
 import { OrmFieldAccessor, getErrorMessage } from "@/lib/orm-types";
+import { getCategoryList } from "@/lib/storefront-data";
 import { db } from "@/prisma/db";
+import { ICategory } from "@/redux/service/categories/type";
 import { acc } from "@prisma/orm-mongo/query-builder";
 import { MongoAndExpr, MongoFieldFilter } from "@prisma/orm-mongo/query-ast/execution";
 import { NextRequest, NextResponse } from "next/server";
@@ -13,6 +16,11 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get("limit") || "10000");
     const status = searchParams.get("status");
     const isDelete = searchParams.get("isDelete");
+
+    // The shop's list, from the cache its pages are made with
+    if (searchParams.get("hasProducts") === "true") {
+      return NextResponse.json(await getCategoryList({ page, limit }));
+    }
 
     const skip = (page - 1) * limit;
 
@@ -51,19 +59,18 @@ export async function GET(req: NextRequest) {
       }))
       .build();
 
-    // Run count, paginated categories, tree, and MongoDB category product aggregation in parallel
-    const [total, categories, tree, directCountRows] = await Promise.all([
-      collection.count(),
-      collection
-        .orderBy((c: OrmFieldAccessor) => c.createdAt.desc())
-        .offset(skip)
-        .limit(limit)
-        .all(),
+    // Run categories, tree, and MongoDB category product aggregation in parallel
+    const [rows, tree, directCountRows] = await Promise.all([
+      collection.orderBy((c: OrmFieldAccessor) => c.createdAt.desc()).all(),
       db.orm.public.Category.where({ isDelete: false, status: true })
         .select("id", "parentId")
         .all(),
       runtime.query(categoryCountPlan),
     ]);
+
+    // By priority, like getCategoryList() in storefront-data.ts
+    const total = rows.length;
+    const categories = sortCategories(rows as ICategory[]).slice(skip, skip + limit);
 
     const childrenOf = new Map<string, string[]>();
     for (const node of tree as Array<{ id: string; parentId?: string | null }>) {
@@ -92,7 +99,7 @@ export async function GET(req: NextRequest) {
       return count;
     };
 
-    const categoriesWithCount = (categories as Array<Record<string, unknown>>).map((cat) => ({
+    const categoriesWithCount = categories.map((cat) => ({
       ...cat,
       totalProducts: countWithDescendants(String(cat.id)),
     }));
@@ -115,6 +122,15 @@ export async function GET(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+/** Below the ones that were put in order with the arrows. As long as none was, the newest one stays first. */
+async function nextPriority(parentId: string | null): Promise<number> {
+  const siblings: Array<{ priority?: number | null }> = await db.orm.public.Category.where({ parentId, isDelete: false })
+    .select("priority")
+    .all();
+  const highest = Math.max(0, ...siblings.map((cat) => cat.priority ?? 0));
+  return highest && highest + 1;
 }
 
 export async function POST(req: NextRequest) {
@@ -171,7 +187,7 @@ export async function POST(req: NextRequest) {
       level,
       path,
       status: body.status !== undefined ? Boolean(body.status) : true,
-      priority: body.priority ? parseInt(body.priority) : 0,
+      priority: parseInt(body.priority) || (await nextPriority(body.parentId || null)),
       isDelete: false,
     });
 

@@ -26,7 +26,9 @@ const FloatingCartButton = ({ className }: Props) => {
       onClick={handleClick}
       aria-label="Shopping Cart Drawer"
       className={cn(
+        // On a phone the bar with the buy buttons has the cart, and this one would cover the page
         `fixed right-0 top-1/2 -translate-y-1/2 z-40
+        max-md:[body:has([data-buy-bar])_&]:hidden
         cursor-pointer overflow-hidden
         rounded-l-md border border-slate-200 border-r-0
         bg-white

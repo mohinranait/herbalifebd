@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  ArrowDown,
+  ArrowUp,
   Folder,
   FolderOpen,
   Plus,
@@ -30,6 +32,7 @@ import {
 } from "@/redux/service/categories";
 import DeleteAlert from "@/components/shared/DeleteAlert";
 import CategoryForm from "./CategoryForm";
+import { useMoveCategory } from "./useMoveCategory";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 
 interface CategoryCardTreeProps {
@@ -39,6 +42,9 @@ interface CategoryCardTreeProps {
 
 export default function CategoryCardTree({ data, type }: CategoryCardTreeProps) {
   const [expandAll, setExpandAll] = useState<boolean | null>(null);
+  // A search can also show a sub-category as a card of its own: that one has no place among these
+  const mains = useMemo(() => (data || []).filter((node) => !node.parentId), [data]);
+  const moveCategory = useMoveCategory(mains);
 
   if (!data || data.length === 0) {
     return (
@@ -102,6 +108,13 @@ export default function CategoryCardTree({ data, type }: CategoryCardTreeProps) 
             node={rootNode}
             type={type}
             forceExpanded={expandAll}
+            isFirst={rootNode.id === mains[0]?.id}
+            isLast={rootNode.id === mains[mains.length - 1]?.id}
+            onMove={
+              type === "active" && !rootNode.parentId
+                ? (step) => moveCategory(rootNode.id, step)
+                : undefined
+            }
           />
         ))}
       </div>
@@ -116,10 +129,16 @@ function ParentCategoryCard({
   node,
   type,
   forceExpanded,
+  isFirst,
+  isLast,
+  onMove,
 }: {
   node: ICategoryTreeNode;
   type: "active" | "deleted";
   forceExpanded: boolean | null;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove?: (step: -1 | 1) => void;
 }) {
   const [isSelfExpanded, setIsSelfExpanded] = useState(true);
   const [isOpenEdit, setIsOpenEdit] = useState(false);
@@ -189,12 +208,64 @@ function ParentCategoryCard({
     }
   };
 
+  // A moved card keeps its place on the screen, so the same button can be pressed again
+  const cardRef = useRef<HTMLDivElement>(null);
+  const pressed = useRef<{ button: HTMLButtonElement; top: number } | null>(null);
+
+  const handleMove = (button: HTMLButtonElement, step: -1 | 1) => {
+    pressed.current = { button, top: cardRef.current!.getBoundingClientRect().top };
+    onMove?.(step);
+  };
+
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    const { button, top } = pressed.current;
+    const distance = cardRef.current!.getBoundingClientRect().top - top;
+    if (distance === 0) return;
+    pressed.current = null;
+    window.scrollBy({ top: distance, behavior: "instant" });
+    button.focus({ preventScroll: true });
+  });
+
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden transition-all hover:border-slate-300 dark:hover:border-slate-700">
+    <div
+      ref={cardRef}
+      className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden transition-all hover:border-slate-300 dark:hover:border-slate-700"
+    >
       {/* 1.1 Root Card Header */}
       <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-50/80 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
         {/* Left: Thumbnail & Main Info */}
         <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
+          {/* Move up / down */}
+          {onMove && (
+            <div className="flex flex-col shrink-0">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                disabled={isFirst}
+                onClick={(e) => handleMove(e.currentTarget, -1)}
+                className="h-6 w-7 rounded-md rounded-b-none text-slate-600 hover:text-primary hover:bg-primary/10 border-slate-200 dark:border-slate-700 shadow-2xs"
+                title="Move Up"
+                aria-label={`Move ${node.name} up`}
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                disabled={isLast}
+                onClick={(e) => handleMove(e.currentTarget, 1)}
+                className="h-6 w-7 rounded-md rounded-t-none border-t-0 text-slate-600 hover:text-primary hover:bg-primary/10 border-slate-200 dark:border-slate-700 shadow-2xs"
+                title="Move Down"
+                aria-label={`Move ${node.name} down`}
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          )}
+
           {/* Thumbnail */}
           <div className="relative w-12 h-12 rounded-lg bg-primary/10 border border-primary/20 p-1 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
             {node.thumbnail ? (

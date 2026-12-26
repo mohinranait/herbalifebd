@@ -1,6 +1,6 @@
 import { TLoginInputs, TRegisterInputs } from "@/components/validations/auth.schema";
 import { baseApi } from "..";
-import { AutResponse } from "./type";
+import { AutResponse, RegisterResponse } from "./type";
 
 const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -12,13 +12,17 @@ const authApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["user"],
     }),
-    register: builder.mutation<AutResponse, TRegisterInputs>({
+    register: builder.mutation<RegisterResponse, TRegisterInputs>({
       query: (payload) => ({
         url: "/auth/register",
         method: "POST",
         body: payload,
       }),
       invalidatesTags: ["user"],
+    }),
+    /** Which of the two login buttons to show */
+    socialProviders: builder.query<{ data: { google: boolean; facebook: boolean } }, void>({
+      query: () => "/auth/social",
     }),
     authUser: builder.query<AutResponse, void>({
       query: () => ({
@@ -37,4 +41,4 @@ const authApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useLoginMutation, useRegisterMutation, useAuthUserQuery, useLogoutMutation } = authApi;
+export const { useLoginMutation, useRegisterMutation, useAuthUserQuery, useLogoutMutation, useSocialProvidersQuery } = authApi;

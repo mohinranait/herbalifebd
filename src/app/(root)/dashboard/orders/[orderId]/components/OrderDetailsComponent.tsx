@@ -49,6 +49,9 @@ export default function OrderDetailsComponent({ orderId }: Props) {
   const order = data?.data;
   const address = order?.shippingAddress;
   const pricing = order?.pricing;
+  // The two parts of the discount: the offer for customers with an account, and the coupon
+  const memberDiscount = order?.memberDiscount || 0;
+  const otherDiscount = (pricing?.discount || 0) - memberDiscount;
 
   const handleCopyInvoice = () => {
     if (order?.invoiceNumber) {
@@ -284,10 +287,17 @@ export default function OrderDetailsComponent({ orderId }: Props) {
                 </div>
               ) : null}
 
-              {pricing?.discount && pricing.discount > 0 ? (
+              {memberDiscount > 0 ? (
+                <div className="flex justify-between text-xs text-emerald-600 font-medium">
+                  <span>রেজিস্ট্রেশন ছাড়:</span>
+                  <span>- {CURRENCY} {memberDiscount.toLocaleString("en-IN")}</span>
+                </div>
+              ) : null}
+
+              {otherDiscount > 0 ? (
                 <div className="flex justify-between text-xs text-emerald-600 font-medium">
                   <span>ডিসকাউন্ট ({order.coupon?.code || "কুপন"}):</span>
-                  <span>- {CURRENCY} {pricing.discount.toLocaleString("en-IN")}</span>
+                  <span>- {CURRENCY} {otherDiscount.toLocaleString("en-IN")}</span>
                 </div>
               ) : null}
 

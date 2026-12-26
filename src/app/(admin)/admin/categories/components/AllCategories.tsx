@@ -39,6 +39,12 @@ const AllCategories = () => {
     return buildCategoryTree(categories);
   }, [categories]);
 
+  // The table shows the newest first
+  const newestFirst = useMemo(
+    () => [...categories].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [categories]
+  );
+
   // Categories map for table view
   const categoriesMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -282,7 +288,7 @@ const AllCategories = () => {
         <CategoryCardTree type={filter} data={tree} />
       ) : (
         <div className="rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
-          <DataTable columns={columns} data={categories} />
+          <DataTable columns={columns} data={newestFirst} />
         </div>
       )}
 

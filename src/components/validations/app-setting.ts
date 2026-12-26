@@ -142,6 +142,14 @@ export const appSettingsSchema = z.object({
   customCss: z.string().optional().nullable().or(z.literal("")),
   customJs: z.string().optional().nullable().or(z.literal("")),
   orderStatusConfig: z.any().optional().nullable(),
+  registerOffer: z
+    .object({
+      enabled: z.boolean().default(false),
+      percent: z.number().min(0).max(100).default(10),
+      firstOrderOnly: z.boolean().default(true),
+    })
+    .optional()
+    .nullable(),
   tracking: z
     .object({
       metaPixelEnabled: z.boolean().default(false),
@@ -150,6 +158,7 @@ export const appSettingsSchema = z.object({
       metaCapiAccessToken: z.string().optional().nullable().or(z.literal("")),
       metaTestEventCode: z.string().optional().nullable().or(z.literal("")),
       metaDomainVerification: z.string().optional().nullable().or(z.literal("")),
+      googleSiteVerification: z.string().optional().nullable().or(z.literal("")),
       gtmEnabled: z.boolean().default(false),
       gtmContainerId: z.string().optional().nullable().or(z.literal("")),
       gtmServerUrl: z.string().optional().nullable().or(z.literal("")),

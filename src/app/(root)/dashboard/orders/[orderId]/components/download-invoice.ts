@@ -17,6 +17,9 @@ function invoiceHtml(order: IOrder, settings?: IAppSettings | null): SafeHtml {
   const contactLine = [shop.address, shop.phone && `Hotline: ${shop.phone}`].filter(Boolean).join(" • ");
   const items = order?.items || [];
   const pricing = order?.pricing;
+  // The two parts of the discount: the offer for customers with an account, and the coupon
+  const memberDiscount = order?.memberDiscount || 0;
+  const otherDiscount = (pricing?.discount || 0) - memberDiscount;
 
   const orderDate = order?.createdAt
     ? format(new Date(order.createdAt), "dd MMM yyyy, hh:mm a")
@@ -250,11 +253,22 @@ function invoiceHtml(order: IOrder, settings?: IAppSettings | null): SafeHtml {
           }
 
           ${
-            pricing?.discount && pricing.discount > 0
+            memberDiscount > 0
+              ? html`
+          <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: #16a34a;">
+            <span>Registration Discount:</span>
+            <span style="font-weight: 600;">-${formatCurrency(memberDiscount)}</span>
+          </div>
+          `
+              : ""
+          }
+
+          ${
+            otherDiscount > 0
               ? html`
           <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: #16a34a;">
             <span>Discount (${order?.coupon?.code || "Coupon"}):</span>
-            <span style="font-weight: 600;">-${formatCurrency(pricing.discount)}</span>
+            <span style="font-weight: 600;">-${formatCurrency(otherDiscount)}</span>
           </div>
           `
               : ""

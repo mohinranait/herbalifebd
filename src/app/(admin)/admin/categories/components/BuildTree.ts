@@ -1,5 +1,6 @@
 // lib/buildCategoryTree.ts
 
+import { byPriority } from "@/lib/category-order";
 import { ICategory } from "@/redux/service/categories/type";
 
 
@@ -28,9 +29,9 @@ export function buildCategoryTree(
     }
   });
 
-  // Optional: sort by priority or name at every level
+  // Sort by priority at every level
   const sortTree = (nodes: ICategoryTreeNode[]) => {
-    nodes.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
+    nodes.sort(byPriority);
     nodes.forEach((n) => sortTree(n.children));
   };
   sortTree(roots);

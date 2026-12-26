@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Main } from "@/components/ui/main";
 import { Navbar } from "@/components/shared/NavBar";
 import { ConfigCard } from "./components/ConfigCard";
+import { SocialLoginCard } from "./components/SocialLoginCard";
 import { useCreateConfigMutation, useGetConfigsQuery } from "@/redux/service/config";
 import handleErrors, { ErrorResponse } from "@/lib/handle-error";
 
@@ -189,6 +190,10 @@ function AdminPanel() {
               onSave={handleCloudinarySave}
               isSaving={isLoading}
             />
+
+            {/* Login with Google and Facebook */}
+            <SocialLoginCard provider="google" config={config.socialLogin.google} />
+            <SocialLoginCard provider="facebook" config={config.socialLogin.facebook} />
           </div>
         </div>
       </Main>

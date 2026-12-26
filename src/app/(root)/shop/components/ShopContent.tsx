@@ -5,13 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useState, useMemo, useEffect, useRef } from "react";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
+import { categoryHref, categoryParam, findCategory } from "@/lib/category-link";
 import { trackSearch, trackViewCategory } from "@/lib/tracking";
-import { ArrowUpDown, SlidersHorizontal, X, Filter, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpDown, SlidersHorizontal, X, Filter, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 import ProductCard from "@/components/products/ProductCard";
-import { useGetBrandsByCategoryQuery, useGetProductsForFiltersQuery } from "@/redux/client/products";
+import { useGetBrandsByCategoryQuery, useGetShopProductsInfiniteQuery } from "@/redux/client/products";
 import { IProductFilterParams } from "@/redux/client/products/type";
 import { FilterSidebar } from "./Filter";
 import { SORT_OPTIONS, sortForType } from "../sort";
@@ -20,7 +21,12 @@ export function ShopContent() {
   const searchParams = useSearchParams();
 
   const search = searchParams.get("search");
-  const activeCat = searchParams.get("category") || "";
+  const { data: catData } = useGetCategoriesQuery("status=true&isDelete=false&hasProducts=true");
+  const categories = catData?.data || [];
+  // The address has the readable name of the category; everything below works with its id
+  const urlCategory = searchParams.get("category") || "";
+  const activeCategory = useMemo(() => findCategory(catData?.data ?? [], urlCategory), [catData, urlCategory]);
+  const activeCat = activeCategory?.id || urlCategory;
   const type = searchParams.get("type") || "";
   // The chosen brands live in the URL (comma separated ids), so a brand link opens filtered
   const brandParam = searchParams.get("brand") || "";
@@ -40,25 +46,14 @@ export function ShopContent() {
   const [maxPrice, setMaxPrice] = useState(0);
   const [activeRating, setActiveRating] = useState(0);
   const [sort, setSort] = useState(() => sortForType(type));
-  const [page, setPage] = useState(1);
 
-  // The header search, the category menu and the brand filter change the URL while this page stays open:
-  // a new list starts at page 1 again. Done while rendering, so the old page number
-  // is never requested for the new list.
-  const [shownUrl, setShownUrl] = useState({ search, activeCat, type, brandParam });
-  if (
-    shownUrl.search !== search ||
-    shownUrl.activeCat !== activeCat ||
-    shownUrl.type !== type ||
-    shownUrl.brandParam !== brandParam
-  ) {
-    setShownUrl({ search, activeCat, type, brandParam });
-    setPage(1);
-    if (shownUrl.type !== type) setSort(sortForType(type));
+  // The menus change the URL while this page stays open. Done while rendering, so the new
+  // list is never requested in the old order.
+  const [shownType, setShownType] = useState(type);
+  if (shownType !== type) {
+    setShownType(type);
+    setSort(sortForType(type));
   }
-
-  const { data: catData } = useGetCategoriesQuery("status=true&isDelete=false");
-  const categories = catData?.data || [];
 
   const { data: brandData } = useGetBrandsByCategoryQuery(activeCat || undefined);
   const getAllBrands = brandData?.data || [];
@@ -66,7 +61,7 @@ export function ShopContent() {
   const router = useRouter();
 
   const queryParams = useMemo((): IProductFilterParams => {
-    const p: IProductFilterParams = { sort, page, limit: 20 };
+    const p: IProductFilterParams = { sort, limit: 20 };
     if (activeCat) p.category = activeCat;
     if (search) p.search = search;
     if (brandParam) p.brand = brandParam;
@@ -74,13 +69,42 @@ export function ShopContent() {
     if (maxPrice > 0) p.maxPrice = maxPrice;
     if (activeRating > 0) p.minRating = activeRating;
     return p;
-  }, [activeCat, brandParam, minPrice, maxPrice, activeRating, sort, page, search]);
+  }, [activeCat, brandParam, minPrice, maxPrice, activeRating, sort, search]);
 
-  const { data: productData, isLoading } = useGetProductsForFiltersQuery(queryParams);
-  const products = productData?.data || [];
-  const meta = productData?.meta;
+  const {
+    data: productData,
+    currentData,
+    isLoading,
+    isFetching,
+    isFetchingNextPage,
+    isError,
+    hasNextPage,
+    fetchNextPage,
+  } = useGetShopProductsInfiniteQuery(queryParams);
+  // A product added in the meantime moves the others along: the last one of a page would come twice
+  const products = useMemo(() => {
+    const shown = new Map(productData?.pages.flatMap((page) => page.data).map((product) => [product.id, product]));
+    return [...shown.values()];
+  }, [productData]);
 
-  // Every filter change starts again at page 1: the old page may not exist any more
+  // The next products are loaded before the end of the list is reached
+  const listEndRef = useRef<HTMLDivElement>(null);
+  const canLoadMore = hasNextPage && !isFetching && !isError;
+  useEffect(() => {
+    if (!canLoadMore || !listEndRef.current) return;
+    const observer = new IntersectionObserver(([end]) => end.isIntersecting && fetchNextPage(), {
+      rootMargin: "800px",
+    });
+    observer.observe(listEndRef.current);
+    return () => observer.disconnect();
+  }, [canLoadMore, fetchNextPage]);
+
+  // Another filter or order far down the list: show the new list from its start
+  const showListStart = () => {
+    const start = document.getElementById("shop-list");
+    if (start && start.getBoundingClientRect().top < 0) start.scrollIntoView();
+  };
+
   const toggleBrand = (id: string) => {
     const next = selectedBrands.includes(id)
       ? selectedBrands.filter((b) => b !== id)
@@ -93,30 +117,30 @@ export function ShopContent() {
     }
     // Updates useSearchParams without asking the server for the page again
     window.history.replaceState(null, "", `/shop?${params.toString()}`);
-    setPage(1);
+    showListStart();
   };
 
   const handlePriceChange = (min: number, max: number) => {
     setMinPrice(min);
     setMaxPrice(max);
-    setPage(1);
+    showListStart();
   };
 
   const handleRatingChange = (rating: number) => {
     setActiveRating(rating);
-    setPage(1);
+    showListStart();
   };
 
   const handleCatChange = (id: string) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (id) {
-      params.set("category", id);
+    const chosen = findCategory(categories, id);
+    if (chosen) {
+      params.set("category", categoryParam(chosen));
     } else {
       params.delete("category");
     }
     params.delete("brand");
     router.push(`/shop?${params.toString()}`);
-    setPage(1);
   };
 
   const clearAll = () => {
@@ -129,36 +153,34 @@ export function ShopContent() {
     setMaxPrice(0);
     setActiveRating(0);
     setSort("default");
-    setPage(1);
   };
 
-  const activeCategory = categories.find((c) => c.id === activeCat);
   const activeCatName = activeCategory?.name;
 
   // হোম › শপ › parent › category
   const crumbs: { label: string; href: string }[] = [];
   for (let cat = activeCategory; cat && crumbs.length < 5; ) {
-    crumbs.unshift({ label: cat.name, href: `/shop?category=${cat.id}` });
+    crumbs.unshift({ label: cat.name, href: categoryHref(cat) });
     const parentId: string | undefined = cat.parentId;
     cat = parentId ? categories.find((c) => c.id === parentId) : undefined;
   }
   crumbs.unshift({ label: "শপ", href: "/shop" });
 
-  const total = meta?.total ?? products.length;
-  const firstShown = products.length > 0 ? (page - 1) * (meta?.limit || 20) + 1 : 0;
-  const lastShown = products.length > 0 ? firstShown + products.length - 1 : 0;
+  const total = productData?.pages.at(-1)?.meta?.total ?? products.length;
   const lastTrackedListRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!appSetting?.tracking || isLoading || products.length === 0) return;
-    const listKey = `${activeCat || "all"}_${page}_${sort}_${selectedBrands.join(",")}`;
+    // Each part of the list once, when it is loaded
+    const loaded = currentData?.pages.at(-1)?.data;
+    if (!appSetting?.tracking || !loaded?.length) return;
+    const listKey = JSON.stringify([queryParams, currentData?.pages.length]);
     if (lastTrackedListRef.current === listKey) return;
     lastTrackedListRef.current = listKey;
 
     trackViewCategory(appSetting.tracking, {
       listName: activeCatName || (search ? `Search: ${search}` : "All Products"),
       categoryId: activeCat || undefined,
-      items: products.map((p) => ({
+      items: loaded.map((p) => ({
         id: p.id,
         name: p.name,
         price: Number(p.discountPrice ? (p.price || 0) - p.discountPrice : p.price) || 0,
@@ -167,10 +189,10 @@ export function ShopContent() {
         brand: typeof p.brand === "object" ? p.brand?.name : undefined,
       })),
     });
-  }, [appSetting?.tracking, isLoading, products, activeCat, activeCatName, page, sort, selectedBrands, search]);
+  }, [appSetting?.tracking, currentData, queryParams, activeCat, activeCatName, search]);
 
   const activeTags = [
-    activeCat && { label: activeCatName, clear: () => handleCatChange("") },
+    activeCat && { label: activeCatName || "ক্যাটাগরি", clear: () => handleCatChange("") },
     ...selectedBrands.map((id) => {
       // The list only has brands with products here: any other one must still be removable
       const b = brands.find((br) => br.id === id);
@@ -227,6 +249,9 @@ export function ShopContent() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             {activeCategory?.name || (search ? `সার্চ ফলাফল: "${search}"` : "সকল প্রডাক্ট")}
           </h1>
+          {activeCategory?.description && (
+            <p className="mt-1.5 max-w-3xl text-sm text-slate-500">{activeCategory.description}</p>
+          )}
         </div>
 
         {/* Main Content Layout */}
@@ -237,14 +262,14 @@ export function ShopContent() {
           </aside>
 
           {/* Right Product Grid Area */}
-          <div className="flex-1 min-w-0">
+          <div id="shop-list" className="flex-1 min-w-0 scroll-mt-20">
             <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-sm text-slate-500">
                 {total > 0 ? (
                   <>
                     Showing{" "}
                     <span className="font-semibold text-slate-900">
-                      {firstShown}–{lastShown}
+                      1–{products.length}
                     </span>{" "}
                     of <span className="font-semibold text-slate-900">{total}</span> products
                   </>
@@ -295,7 +320,7 @@ export function ShopContent() {
                     aria-label="সাজানোর ধরন"
                     onChange={(e) => {
                       setSort(e.target.value);
-                      setPage(1);
+                      showListStart();
                     }}
                     className="h-10 w-full appearance-none truncate rounded-lg border border-slate-200 bg-white pl-9 pr-9 text-sm font-medium text-slate-700 transition-colors hover:border-brand focus:outline-hidden focus:border-brand cursor-pointer"
                   >
@@ -373,34 +398,26 @@ export function ShopContent() {
                   {products.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
+                  {isFetchingNextPage &&
+                    Array.from({ length: 4 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className="h-72 rounded-xl bg-white border border-slate-200 animate-pulse"
+                      />
+                    ))}
                 </div>
+                <div ref={listEndRef} />
 
-                {/* Modern Numbered / Pagination Controls */}
-                {meta && meta.totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-2 mt-8 bg-white border border-slate-200 rounded-2xl p-3">
-                    <button
-                      type="button"
-                      disabled={page === 1}
-                      onClick={() => setPage((p) => p - 1)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                {isError && hasNextPage && (
+                  <div className="mt-6 text-center">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-slate-200 hover:border-brand hover:text-brand rounded-xl text-xs h-9 px-4"
+                      onClick={() => fetchNextPage()}
                     >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span>পূর্ববর্তী</span>
-                    </button>
-
-                    <span className="text-xs font-semibold text-slate-500 px-3">
-                      পৃষ্ঠা {page} / {meta.totalPages}
-                    </span>
-
-                    <button
-                      type="button"
-                      disabled={page === meta.totalPages}
-                      onClick={() => setPage((p) => p + 1)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      <span>পরবর্তী</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
+                      আবার চেষ্টা করুন
+                    </Button>
                   </div>
                 )}
               </>

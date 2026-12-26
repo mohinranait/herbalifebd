@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import {
   X,
   Home,
@@ -30,22 +29,22 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import HeaderLogo from "./HeaderLogo";
+import MobileCategoryList from "./MobileCategoryList";
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
 import { setLoginModalOpen } from "@/redux/features/uiSlice";
 import { useGetCategoriesQuery } from "@/redux/service/categories";
 import { useGetAppSettingQuery } from "@/redux/service/setting";
-import { PRODUCT_IMG } from "@/lib/default-import";
 import WhatsAppIcon from "../svg/WhatsApp";
 import { formatWhatsappNumber } from "./WhatsAppButton";
 
-export function MobileMenu({ hasBrands = false }: { hasBrands?: boolean }) {
+export function MobileMenu({ hasBrands = false, hasOffers = false }: { hasBrands?: boolean; hasOffers?: boolean }) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"menu" | "categories">("menu");
 
   const { user } = useAppSelector((state) => state.auth);
   const dispatch = useAppDispatch();
 
-  const { data: categoryData } = useGetCategoriesQuery("status=true&isDelete=false");
+  const { data: categoryData } = useGetCategoriesQuery("status=true&isDelete=false&hasProducts=true");
   const categories = categoryData?.data || [];
 
   const { data: appSetting } = useGetAppSettingQuery();
@@ -77,13 +76,17 @@ export function MobileMenu({ hasBrands = false }: { hasBrands?: boolean }) {
       icon: Store,
       badge: null,
     },
-    {
-      href: "/offers",
-      label: "ফ্ল্যাশ সেল ও অফার",
-      icon: Zap,
-      badge: "হট ডিল 🔥",
-      badgeColor: "bg-brand text-brand-foreground",
-    },
+    ...(hasOffers
+      ? [
+          {
+            href: "/offers",
+            label: "ফ্ল্যাশ সেল ও অফার",
+            icon: Zap,
+            badge: "হট ডিল 🔥",
+            badgeColor: "bg-brand text-brand-foreground",
+          },
+        ]
+      : []),
     ...(hasBrands ? [{ href: "/#brands", label: "ব্র্যান্ড সমূহ", icon: Dices, badge: null }] : []),
     {
       href: "/free-shipping",
@@ -230,7 +233,7 @@ export function MobileMenu({ hasBrands = false }: { hasBrands?: boolean }) {
           </div>
 
           {/* Scrollable Navigation Area */}
-          <div className="flex-1 overflow-y-auto px-3 py-3">
+          <div className={cn("flex-1 overflow-y-auto", activeTab === "menu" && "px-3 py-3")}>
             {activeTab === "menu" ? (
               <div className="space-y-4">
                 {/* Main Navigation Links */}
@@ -310,41 +313,9 @@ export function MobileMenu({ hasBrands = false }: { hasBrands?: boolean }) {
             ) : (
               /* Categories List */
               <div>
-                <nav className="flex flex-col gap-1">
-                  {categories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/shop?category=${cat.id}`}
-                      onClick={close}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-brand-light text-slate-700 hover:text-brand transition-colors group"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg overflow-hidden bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                          <Image
-                            src={cat.thumbnail || `/${PRODUCT_IMG}`}
-                            alt={cat.name}
-                            width={32}
-                            height={32}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                        <span className="text-xs sm:text-sm font-medium truncate">
-                          {cat.name}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {cat.totalProducts !== undefined && (
-                          <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                            {cat.totalProducts}
-                          </span>
-                        )}
-                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-brand transition-colors" />
-                      </div>
-                    </Link>
-                  ))}
-                </nav>
+                <MobileCategoryList categories={categories} onNavigate={close} />
 
-                <div className="p-2 border-t border-slate-100 mt-2">
+                <div className="p-3">
                   <Link
                     href="/categories"
                     onClick={close}

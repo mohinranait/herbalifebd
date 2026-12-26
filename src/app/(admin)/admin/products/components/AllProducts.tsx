@@ -22,7 +22,8 @@ const AllProducts = () => {
   const { data, isLoading } = useGetProductsQuery(
     `page=${pagination.page}&limit=${pagination.limit}&isDelete=${
       filter === "active" ? "false" : "true"
-    }&${isParams}`
+    }&${isParams}`,
+    { refetchOnMountOrArgChange: true }
   );
 
   const products = data?.data || [];

@@ -46,7 +46,7 @@ const AdminLoadingFallback = () => (
 
 const AdminLayout = ({ children }: { children: React.ReactNode }) => {
   return (
-    <div className="admin-theme min-h-screen bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary">
+    <div lang="en" className="admin-theme min-h-screen bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary">
       <Suspense fallback={<AdminLoadingFallback />}>
         {/* The admin panel is a client-only app: render it in the browser only */}
         <PersistReady fallback={<AdminLoadingFallback />}>

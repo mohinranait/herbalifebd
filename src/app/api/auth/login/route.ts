@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { JWT_SECRET, NODE_ENV } from "@/lib/envSecret";
 import { loginSchema } from "@/components/validations/auth.schema";
+import { startSession } from "@/lib/login-session";
 import { clientIp, forgetAttempts, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { db } from "@/prisma/db";
-
-const jwtSecret = JWT_SECRET as string;
-const productionMode = NODE_ENV;
 
 export async function POST(request: NextRequest) {
   try {
@@ -52,6 +48,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!userDoc.password) {
+      return NextResponse.json(
+        { success: false, error: "এই অ্যাকাউন্টটি Google বা Facebook দিয়ে তৈরি। সেই বাটন দিয়ে লগইন করুন।" },
+        { status: 401 }
+      );
+    }
+
     const isMatch = await bcrypt.compare(password, userDoc.password);
     if (!isMatch) {
       return NextResponse.json(
@@ -66,12 +69,6 @@ export async function POST(request: NextRequest) {
     const { password: _, ...userWithoutPassword } = userDoc as any;
     const user = userWithoutPassword;
 
-    const token = jwt.sign(
-      { id: user.id, phone: user.phone, role: user.role },
-      jwtSecret,
-      { expiresIn: "1d" }
-    );
-
     const response = NextResponse.json({
       success: true,
       message: "Login successful",
@@ -79,14 +76,7 @@ export async function POST(request: NextRequest) {
       payload: user,
     });
 
-    response.cookies.set("access_token", token, {
-      httpOnly: true,
-      secure: productionMode === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24, // 1 day
-      path: "/",
-    });
-
+    startSession(response, user);
     return response;
   } catch (error: any) {
     console.error("Login error:", error);

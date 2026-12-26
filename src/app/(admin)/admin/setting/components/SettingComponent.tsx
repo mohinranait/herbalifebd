@@ -26,7 +26,8 @@ import {
   Palette,
   Plus,
   X,
-  Activity
+  Activity,
+  Gift
 } from 'lucide-react';
 import LeftBar from './LeftBar';
 import { IAppSettings } from '@/models/app-setting';
@@ -34,6 +35,7 @@ import ShippingTab from './ShippingTab';
 import FeaturesTab from './FeaturesTab';
 import LayoutTab from './LayoutTab';
 import GeneralTab from './GeneralTab';
+import RegisterOfferTab from './RegisterOfferTab';
 import ThemeTab from './ThemeTab';
 import TrackingTab from './TrackingTab';
 import MediaModal from '../../media/components/MediaModal';
@@ -45,6 +47,7 @@ export const tabs = [
   { id: 'contact', label: 'Contact', icon: Phone },
   { id: 'payment', label: 'Payment', icon: CreditCard },
   { id: 'shipping', label: 'Shipping', icon: Truck },
+  { id: 'register-offer', label: 'Register Offer', icon: Gift },
   { id: 'seo', label: 'SEO', icon: Globe },
   { id: 'tracking', label: 'Pixel & Tracking', icon: Activity },
   { id: 'features', label: 'Features', icon: ToggleLeft },
@@ -312,6 +315,9 @@ export default function SettingsComponent() {
             {/* ==================== SHIPPING ==================== */}
             {activeTab === 'shipping' && <ShippingTab shipping={settings?.shipping} onChange={setValue} />}
 
+            {/* ==================== REGISTER OFFER ==================== */}
+            {activeTab === 'register-offer' && <RegisterOfferTab offer={settings.registerOffer} onChange={setValue} />}
+
             {/* ==================== SEO ==================== */}
             {activeTab === 'seo' && (
               <Card className='py-5'>
@@ -346,6 +352,19 @@ export default function SettingsComponent() {
                       onChange={e => setValue('metaKeyword', e.target.value)}
                       placeholder="Keyword seperate with comma (,)"
                     />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Google Search Console Code (Optional)</Label>
+                    <Input
+                      value={settings.tracking?.googleSiteVerification || ''}
+                      onChange={e => setValue('tracking.googleSiteVerification', e.target.value)}
+                      placeholder='<meta name="google-site-verification" content="..." />'
+                      className="font-mono"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Search Console → Add property → URL prefix → HTML tag. Paste the whole tag or only its content.
+                    </p>
                   </div>
 
                   <div className="space-y-2">

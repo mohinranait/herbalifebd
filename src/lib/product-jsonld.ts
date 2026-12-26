@@ -1,4 +1,5 @@
 import { BASE_URL } from "@/lib/envSecret";
+import { jsonLdText } from "@/lib/json-ld";
 import { computeEffectivePrice } from "@/lib/pricing";
 import type { IProduct } from "@/redux/service/products/type";
 
@@ -48,6 +49,5 @@ export function productJsonLd(product: IProduct, siteName: string): string {
     },
   };
 
-  // "</script>" in a product name must not end the script this is written into
-  return JSON.stringify(data).replace(/</g, "\\u003c");
+  return jsonLdText(data);
 }

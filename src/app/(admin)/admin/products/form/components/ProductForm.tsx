@@ -510,7 +510,7 @@ export default function ProductForm() {
   return (
     <div className="min-h-screen bg-slate-50/50 dark:bg-slate-950/50 pb-20">
       {/* ── Top Header (Sticky) ── */}
-      <div className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 px-4 sm:px-6 py-3 shadow-2xs">
+      <div className="sm:sticky sm:top-16 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 px-4 sm:px-6 py-3 shadow-2xs">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Back button & Title */}
           <div className="flex items-center gap-3">
@@ -943,7 +943,7 @@ export default function ProductForm() {
         </div>
 
         {/* ── Right Column (Sidebar: Visibility, Category, Brand, Tags) ── */}
-        <div className="space-y-5 lg:sticky lg:top-16">
+        <div className="space-y-5">
           {/* Card 1: Publish & Visibility Settings */}
           <Card className="rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">

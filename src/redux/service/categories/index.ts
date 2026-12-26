@@ -1,7 +1,7 @@
 
 import { TCategoryFormData } from "@/components/validations/categories";
 import { baseApi } from "..";
-import { ICategory, ICategoryListResponse, ICategoryResponse } from "./type";
+import { ICategory, ICategoryListResponse, ICategoryOrderResponse, ICategoryResponse } from "./type";
 import { ISoftDelete } from "@/types/common.type";
 
 export const categoryApi = baseApi.injectEndpoints({
@@ -29,6 +29,15 @@ export const categoryApi = baseApi.injectEndpoints({
       invalidatesTags: ['category'],
     }),
 
+    // The lists are changed in place by useMoveCategory, so nothing is loaded again here
+    reorderCategories: builder.mutation<ICategoryOrderResponse, string[]>({
+      query: (ids) => ({
+        url: '/admin/categories/reorder',
+        method: 'PATCH',
+        body: { ids },
+      }),
+    }),
+
     softDeleteCategory: builder.mutation<ICategory, {id:string,payload:ISoftDelete}>({
       query: ({ id, payload }) => ({
         url: `/admin/categories/${id}/soft`,
@@ -49,4 +58,4 @@ export const categoryApi = baseApi.injectEndpoints({
 })
 
 
-export const {useGetCategoriesQuery, useLazyGetCategoriesQuery, useCreateCategoryMutation, useUpdateCategoryMutation, useSoftDeleteCategoryMutation, useDeleteCategoryMutation  } = categoryApi;
+export const {useGetCategoriesQuery, useLazyGetCategoriesQuery, useCreateCategoryMutation, useUpdateCategoryMutation, useReorderCategoriesMutation, useSoftDeleteCategoryMutation, useDeleteCategoryMutation  } = categoryApi;

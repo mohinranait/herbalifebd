@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Star } from 'lucide-react';
 import { IProduct } from '@/redux/service/products/type';
 import { CURRENCY } from '@/lib/envSecret';
 import findProductImage from '@/hooks/useFindProductImage';
@@ -25,8 +24,6 @@ const HorizontalProductCard = ({ product }: Props) => {
     name,
     productType,
     variations,
-    ratingsAverage,
-    totalReviews,
     brand,
     stock,
   } = product || {};
@@ -60,7 +57,6 @@ const HorizontalProductCard = ({ product }: Props) => {
     }
   }
 
-  const brandName = brand?.name || 'No Brand';
   const isStockOut = product?.trackStock !== false && (stock ?? 0) <= 0;
 
   return (
@@ -69,13 +65,13 @@ const HorizontalProductCard = ({ product }: Props) => {
       className="group relative bg-white border border-slate-200/90 hover:border-brand rounded-2xl p-2.5 sm:p-3 transition-all duration-300 hover:shadow-sm flex items-center gap-2.5 sm:gap-3.5 block overflow-hidden"
     >
       {/* Product Image */}
-      <div className="relative w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 shrink-0 rounded-xl overflow-hidden bg-slate-50 border border-slate-100">
+      <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl overflow-hidden bg-slate-50 border border-slate-100">
         {productImage && (
           <Image
             src={productImage}
             alt={name || 'Product'}
             fill
-            sizes="(max-width: 640px) 96px, (max-width: 768px) 112px, 128px"
+            sizes="(max-width: 640px) 96px, 112px"
             className="object-cover p-1 rounded-lg group-hover:scale-105 transition-transform duration-300"
           />
         )}
@@ -90,31 +86,24 @@ const HorizontalProductCard = ({ product }: Props) => {
       </div>
 
       {/* Product Details */}
-      <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-0.5">
+      <div className="flex-1 min-w-0">
         {/* Brand */}
-        <div>
-          <span className="text-[11px] sm:text-xs font-medium text-brand capitalize block truncate">
-            {brandName}
+        {brand?.name && (
+          <span className="text-[11px] sm:text-xs font-medium text-brand capitalize block truncate mb-0.5">
+            {brand.name}
           </span>
+        )}
 
-          {/* Title */}
-          <h3
-            className="text-xs sm:text-sm md:text-[15px] font-bold text-slate-800 group-hover:text-brand transition-colors line-clamp-1 leading-snug mt-0.5"
-            title={name}
-          >
-            {name}
-          </h3>
-        </div>
-
-        {/* Rating */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 my-1">
-          <span>{ratingsAverage ? Number(ratingsAverage).toFixed(0) : '0'}</span>
-          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-          <span>{totalReviews || 0}</span>
-        </div>
+        {/* Title */}
+        <h3
+          className="text-xs sm:text-sm md:text-[15px] font-bold text-slate-800 group-hover:text-brand transition-colors line-clamp-2 leading-snug"
+          title={name}
+        >
+          {name}
+        </h3>
 
         {/* Price & Discount */}
-        <div className="flex items-center gap-2 flex-wrap mt-auto">
+        <div className="flex items-center gap-2 flex-wrap mt-1.5">
           <span className="text-rose-600 font-bold text-sm sm:text-base md:text-lg">
             {CURRENCY}
             {formatPrice(displayPrice)}

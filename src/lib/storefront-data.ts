@@ -18,7 +18,10 @@ import {
 } from "@/redux/service/products/type";
 import { IAppSettings } from "@/models/app-setting";
 import { IMetaPagination } from "@/types/common.type";
+import { findCategory } from "./category-link";
+import { sortCategories } from "./category-order";
 import { computeEffectivePrice } from "./pricing";
+import type { SavedSocialLogin } from "./social-login-keys";
 import { sanitizeSettingsForPublic } from "./tracking-sanitize";
 
 /* -------------------------------------------------------------------------- */
@@ -167,7 +170,7 @@ const REVALIDATE_SECONDS = 300;
 
 // Part of every cache key. Bump it whenever the shape of the cached data changes,
 // so entries written by an older version of the code are never served.
-const CACHE_VERSION = "v5";
+const CACHE_VERSION = "v6";
 
 /** Dates / ObjectIds to plain JSON, so a cache hit and a cache miss look the same. */
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -205,11 +208,17 @@ export const getSettings = cached("settings", [TAG.setting], async (): Promise<I
   return settings ? sanitizeSettingsForPublic(plain(settings as IAppSettings)) : null;
 });
 
+/** For src/lib/social-login-keys.ts. The secrets in it are sealed, in this cache too. */
+export const getSavedSocialLogin = cached("social-login", [TAG.config], async (): Promise<SavedSocialLogin | null> => {
+  const config = await db.orm.public.AppConfig.select("socialLogin").first();
+  return plain((config?.socialLogin ?? null) as SavedSocialLogin | null);
+});
+
 /* -------------------------------------------------------------------------- */
 /*                                 Categories                                  */
 /* -------------------------------------------------------------------------- */
 
-/** All active categories (newest first), each with the product count of its whole subtree. */
+/** All active categories (by priority), each with the product count of its whole subtree. */
 const getActiveCategories = cached(
   "categories",
   // In the header of every page: a saved product may change a count, but must not empty them all
@@ -230,12 +239,13 @@ const getActiveCategories = cached(
       }))
       .build();
 
-    const [categories, directCountRows] = await Promise.all([
+    const [rows, directCountRows] = await Promise.all([
       db.orm.public.Category.where({ isDelete: false, status: true })
         .orderBy((c: QueryFilterRecord) => c.createdAt.desc())
         .all() as Promise<ICategory[]>,
       Promise.resolve(runtime.query(categoryCountPlan)),
     ]);
+    const categories = sortCategories(rows);
 
     const childrenOf = new Map<string, string[]>();
     for (const node of categories) {
@@ -273,11 +283,14 @@ const getActiveCategories = cached(
   }
 );
 
-/** Same shape as GET /api/admin/categories?status=true&isDelete=false[&page&limit]. */
+/**
+ * The categories the shop shows: the active ones with a product on sale in them or below them.
+ * GET /api/admin/categories?hasProducts=true gives this same list.
+ */
 export async function getCategoryList(
   options: { page?: number; limit?: number } = {}
 ): Promise<IStorefrontListResponse<ICategoryWithCount>> {
-  const all = await getActiveCategories();
+  const all = (await getActiveCategories()).filter((category) => category.totalProducts > 0);
   const page = options.page || 1;
   const limit = options.limit || 10000;
   const data = all.slice((page - 1) * limit, page * limit);
@@ -290,9 +303,14 @@ export async function getCategoryList(
   };
 }
 
-/** The category itself plus every active sub-category below it (no extra query). */
-async function getDescendantCategoryIds(categoryId: string): Promise<string[]> {
+/**
+ * The category (its id, or its slug as in the links) plus every active sub-category below it (no
+ * extra query). Nothing for a name that is not in use any more: the database only takes ids.
+ */
+async function getDescendantCategoryIds(category: string): Promise<string[]> {
   const all = await getActiveCategories();
+  const categoryId = findCategory(all, category)?.id ?? category;
+  if (!/^[a-f\d]{24}$/i.test(categoryId)) return [];
 
   const result: string[] = [];
   const seen = new Set<string>();
@@ -453,18 +471,11 @@ const getBrandIndex = cached("brand-index", [TAG.brands], async (): Promise<IBra
   return plain(rows);
 });
 
-/** One light query for the products (+ variations), names attached from the cached lookups. */
-async function loadCards(query: PrismaCollectionQuery, page: number, limit: number): Promise<IProduct[]> {
-  const [products, categories, brands] = await Promise.all([
-    query
-      .select(...PRODUCT_CARD_FIELDS)
-      .include("variations", (v: PrismaCollectionQuery) => v.all())
-      .offset((page - 1) * limit)
-      .limit(limit)
-      .all() as Promise<ProductCardDbRow[]>,
-    getCategoryIndex(),
-    getBrandIndex(),
-  ]);
+/** The same shape as `.include("category").include("brand")` would give. */
+export async function withCategoryAndBrand<T extends { categoryId?: string | null; brandId?: string | null }>(
+  query: Promise<T[]>
+): Promise<Array<T & { category: IProductCategoryRef | null; brand: IProductBrandRef | null }>> {
+  const [products, categories, brands] = await Promise.all([query, getCategoryIndex(), getBrandIndex()]);
 
   const categoryById = new Map<string, IProductCategoryRef>(
     categories.map((c) => [String(c.id), c])
@@ -473,14 +484,24 @@ async function loadCards(query: PrismaCollectionQuery, page: number, limit: numb
     brands.map((b) => [String(b.id), b])
   );
 
-  // Same shape as `.include("category").include("brand")` would give
-  const rows: IProduct[] = products.map((product) => ({
-    ...toPublicProduct(product),
+  return products.map((product) => ({
+    ...product,
     category: categoryById.get(String(product.categoryId)) ?? null,
     brand: brandById.get(String(product.brandId)) ?? null,
   }));
+}
 
-  return plain(rows);
+/** One light query for the products (+ variations), names attached from the cached lookups. */
+async function loadCards(query: PrismaCollectionQuery, page: number, limit: number): Promise<IProduct[]> {
+  const rows = await withCategoryAndBrand(
+    query
+      .select(...PRODUCT_CARD_FIELDS)
+      .include("variations", (v: PrismaCollectionQuery) => v.all())
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .all() as Promise<ProductCardDbRow[]>
+  );
+  return plain(rows.map((row) => toPublicProduct(row)));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -548,6 +569,30 @@ async function productIdsBySku(search: string): Promise<string[]> {
   return [...new Set(rows.map((row) => String(row.productId)))];
 }
 
+/** The products with a discount. That of a variant product is on its variations. */
+async function offerFilter() {
+  const discounted = (await db.orm.public.ProductVariation
+    .where((v: QueryFilterRecord) => v.$or(v.offerPriceFixed.gt(0), v.offerPriceParcent.gt(0)))
+    .select("productId")
+    .all()) as Array<{ productId: string }>;
+  const variantIds = [...new Set(discounted.map((v) => String(v.productId)))];
+
+  return (p: QueryFilterRecord) =>
+    p.$or(
+      p.discountPrice.gt(0),
+      p.discountParcent.gt(0),
+      ...(variantIds.length > 0 ? [p.$and(p.productType.eq("variant"), p.id.in(variantIds))] : [])
+    );
+}
+
+/** Whether the flash sale page has a product to show: the menus link to it only then. */
+export const hasOffers = cached(
+  "has-offers",
+  // In the header of every page, like the categories
+  [TAG.productsLater],
+  async (): Promise<boolean> => Boolean(await activeProducts().where(await offerFilter()).select("id").first())
+);
+
 async function queryProductList(key: string): Promise<IStorefrontListResponse<IProduct>> {
   const params: ProductListParams = JSON.parse(key);
   const page = params.page || 1;
@@ -576,25 +621,9 @@ async function queryProductList(key: string): Promise<IStorefrontListResponse<IP
       query = query.where({ isFreeShipping: true }).orderBy(newest);
       break;
     case "offer":
-    case "discount": {
-      // The discount of a variant product is on its variations
-      const discounted = (await db.orm.public.ProductVariation
-        .where((v: QueryFilterRecord) => v.$or(v.offerPriceFixed.gt(0), v.offerPriceParcent.gt(0)))
-        .select("productId")
-        .all()) as Array<{ productId: string }>;
-      const variantIds = [...new Set(discounted.map((v) => String(v.productId)))];
-
-      query = query
-        .where((p: QueryFilterRecord) =>
-          p.$or(
-            p.discountPrice.gt(0),
-            p.discountParcent.gt(0),
-            ...(variantIds.length > 0 ? [p.$and(p.productType.eq("variant"), p.id.in(variantIds))] : [])
-          )
-        )
-        .orderBy(newest);
+    case "discount":
+      query = query.where(await offerFilter()).orderBy(newest);
       break;
-    }
     default:
       query = query.orderBy(newest);
       break;
@@ -817,7 +846,11 @@ async function queryProductFilters(key: string): Promise<IStorefrontListResponse
   let ordered = query;
   switch (params.sort) {
     case "rating":
-      ordered = ordered.orderBy((p: QueryFilterRecord) => p.ratingsAverage.desc());
+      // Most products have the same rating: without a second order the pages would overlap
+      ordered = ordered.orderBy([
+        (p: QueryFilterRecord) => p.ratingsAverage.desc(),
+        (p: QueryFilterRecord) => p.createdAt.desc(),
+      ]);
       break;
     case "newest":
       ordered = ordered.orderBy((p: QueryFilterRecord) => p.createdAt.desc());
@@ -952,16 +985,16 @@ export const getProductBySlug = cached(
   }
 );
 
-/** The address of every product on sale, for the sitemap. */
+/** The address and the pictures of every product on sale, for the sitemap. */
 export const getProductPages = cached(
   "product-pages",
   [TAG.productsLater],
-  async (): Promise<Array<{ slug: string; updatedAt: string }>> => {
+  async (): Promise<Array<{ slug: string; updatedAt: string; images: string[] }>> => {
     const rows = (await activeProducts()
-      .select("slug", "updatedAt")
+      .select("slug", "updatedAt", "gallery")
       .orderBy((p: QueryFilterRecord) => p.createdAt.desc())
-      .all()) as Array<{ slug: string; updatedAt: string }>;
-    return plain(rows.map(({ slug, updatedAt }) => ({ slug, updatedAt })));
+      .all()) as Array<{ slug: string; updatedAt: string; gallery?: string[] | null }>;
+    return plain(rows.map(({ slug, updatedAt, gallery }) => ({ slug, updatedAt, images: gallery ?? [] })));
   }
 );
 

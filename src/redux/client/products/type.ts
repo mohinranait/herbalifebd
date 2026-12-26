@@ -1,6 +1,5 @@
 export interface IProductFilterParams {
   sort: string;
-  page: number;
   limit: number;
   category?: string;
   brand?: string;

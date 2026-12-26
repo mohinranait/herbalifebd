@@ -8,6 +8,7 @@ import { useAppSelector } from "@/hooks/hooks";
 import {
   ensureMetaPixelInitialized,
   setTrackingUserData,
+  trackCompleteRegistration,
   trackPageView,
 } from "@/lib/tracking";
 
@@ -24,6 +25,7 @@ export default function TrackingScripts({ tracking }: Props) {
   const searchParams = useSearchParams();
   const { user } = useAppSelector((state) => state.auth);
   const lastTrackedPathRef = useRef<string | null>(null);
+  const lastUserIdRef = useRef<string | undefined>(undefined);
 
   const metaPixelId = sanitizeId(tracking?.metaPixelId);
   const metaEnabled = Boolean(tracking?.metaPixelEnabled && metaPixelId);
@@ -35,18 +37,11 @@ export default function TrackingScripts({ tracking }: Props) {
   const ga4MeasurementId = sanitizeId(tracking?.ga4MeasurementId);
   const ga4Enabled = Boolean(tracking?.ga4Enabled && ga4MeasurementId);
 
-  // Persist `_fbc` cookie when arriving from a Facebook Ad click (`?fbclid=...`)
-  // so CAPI Purchase/Checkout events still carry attribution even if fbevents.js is blocked.
-  useEffect(() => {
-    const fbclid = searchParams?.get("fbclid");
-    if (!fbclid || typeof document === "undefined") return;
-    const fbcValue = `fb.1.${Date.now()}.${fbclid}`;
-    const maxAge = 60 * 60 * 24 * 90; // 90 days
-    document.cookie = `_fbc=${encodeURIComponent(fbcValue)}; path=/; max-age=${maxAge}; SameSite=Lax`;
-  }, [searchParams]);
-
   // Ensure Meta Pixel stub + Advanced Matching is ready for logged-in users
   useEffect(() => {
+    // Logged out: the next customer on this phone is somebody else
+    if (lastUserIdRef.current && !user?.id) setTrackingUserData(null);
+    lastUserIdRef.current = user?.id;
     if (user?.id) {
       setTrackingUserData({
         userId: user.id,
@@ -92,6 +87,17 @@ export default function TrackingScripts({ tracking }: Props) {
 
     trackPageView(tracking, fullUrl, false, userData);
   }, [pathname, searchParams, metaEnabled, gtmEnabled, ga4Enabled, tracking, user?.id, user?.name, user?.phone]);
+
+  // A new account made with Google or Facebook: the server says so in a cookie, because the
+  // visitor comes back from another page. The form for a new account sends this event itself.
+  useEffect(() => {
+    if ((!metaEnabled && !gtmEnabled && !ga4Enabled) || !user?.id) return;
+    const newAccount = document.cookie.split("; ").find((cookie) => cookie.startsWith("new_account="))?.split("=")[1];
+    if (!newAccount) return;
+    document.cookie = "new_account=; path=/; max-age=0";
+    if (newAccount !== user.id) return;
+    trackCompleteRegistration(tracking, user.id, { fullName: user.name, phone: user.phone, country: "bd" }, "social");
+  }, [metaEnabled, gtmEnabled, ga4Enabled, tracking, user?.id, user?.name, user?.phone]);
 
   if (!metaEnabled && !gtmEnabled && !ga4Enabled) {
     return null;

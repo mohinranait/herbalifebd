@@ -13,6 +13,8 @@ interface ConfigField {
   label: string;
   type?: "text" | "password";
   value: string;
+  /** Shown for a saved value that the server keeps to itself. Left empty, the saved one stays. */
+  saved?: string;
 }
 
 interface ConfigCardProps {
@@ -21,8 +23,10 @@ interface ConfigCardProps {
   fields: ConfigField[];
   status: boolean;
   onStatusChange: (newStatus: boolean) => void;
-  onSave: (data: Record<string, string>) => void;
+  /** With `false` as the answer the card stays open for a correction */
+  onSave: (data: Record<string, string>) => void | Promise<boolean>;
   isSaving?: boolean;
+  children?: React.ReactNode;
 }
 
 export function ConfigCard({
@@ -33,6 +37,7 @@ export function ConfigCard({
   onStatusChange,
   onSave,
   isSaving = false,
+  children,
 }: ConfigCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editedFields, setEditedFields] = useState<Record<string, string>>(
@@ -67,9 +72,11 @@ export function ConfigCard({
     }));
   };
 
-  const handleSave = () => {
-    onSave(editedFields);
+  const handleSave = async () => {
+    if ((await onSave(editedFields)) === false) return;
     setIsEditing(false);
+    // A value the server keeps to itself does not stay in the form either
+    for (const field of fields) if (field.saved !== undefined) handleFieldChange(field.name, "");
   };
 
   return (
@@ -98,7 +105,7 @@ export function ConfigCard({
                 id={`${title}-switch`}
                 checked={status}
                 onCheckedChange={onStatusChange}
-                disabled={isEditing}
+                disabled={isEditing || isSaving}
               />
             </div>
           </div>
@@ -124,12 +131,16 @@ export function ConfigCard({
                   }
                   // className="border-gray-300 focus:border-indigo-500"
                   className="  border-border/50   focus:border-accent focus:ring-1 focus:ring-accent"
-                  placeholder={`Enter ${field.label.toLowerCase()}`}
+                  placeholder={field.saved ? "Leave empty to keep the saved one" : `Enter ${field.label.toLowerCase()}`}
+                  aria-label={field.label}
+                  autoComplete={field.type === "password" ? "new-password" : "off"}
                 />
               ) : (
                 <div className="bg-secondary/10 rounded-md p-3 border border-border/30">
                   <p className="text-sm text-foreground/70 break-all">
-                    {field.value ? (
+                    {field.saved ? (
+                      field.saved
+                    ) : field.value ? (
                       visibleFields[field.name] === "password"? (
                         "••••••••••••••"
                       ) : (
@@ -144,7 +155,7 @@ export function ConfigCard({
                 </div>
               )}
 
-              {field.type == "password" && (
+              {field.type == "password" && (isEditing || field.saved === undefined) && (
                 <button
                   type="button"
                   onClick={() => toggleVisibility(field.name)}
@@ -161,6 +172,7 @@ export function ConfigCard({
             </div>
           </div>
         ))}
+        {children}
       </div>
 
       {/* Footer */}

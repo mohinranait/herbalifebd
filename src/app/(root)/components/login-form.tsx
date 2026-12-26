@@ -7,13 +7,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLoginMutation } from "@/redux/service/auth";
 import { toast } from "sonner";
-import { useAppDispatch } from "@/hooks/hooks";
-import { setUser } from "@/redux/features/authSlice";
-import { setLoginModalOpen } from "@/redux/features/uiSlice";
+import SocialLogin from "@/components/shared/SocialLogin";
+import { useAfterLogin } from "@/hooks/useAfterLogin";
 import React, { useState } from "react";
 import { Phone, Lock, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/navigation";
 
 type LoginFormProps = {
   onSwitchToRegister?: () => void;
@@ -21,9 +19,8 @@ type LoginFormProps = {
 };
 
 const LoginForm = ({ onSwitchToRegister, hideHeader = false }: LoginFormProps) => {
-  const router = useRouter();
   const [login, { isLoading }] = useLoginMutation();
-  const dispatch = useAppDispatch();
+  const afterLogin = useAfterLogin();
   const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<TLoginInputs>({
@@ -38,14 +35,7 @@ const LoginForm = ({ onSwitchToRegister, hideHeader = false }: LoginFormProps) =
     try {
       const response = await login(data).unwrap();
       toast.success(`স্বাগতম, ${response.payload.name}! সফলভাবে লগইন হয়েছে।`);
-      dispatch(setUser({ user: response.payload }));
-      dispatch(setLoginModalOpen({ isOpen: false }));
-
-      if (response.payload.role === "Admin") {
-        router.push("/admin");
-      } else {
-        router.push("/dashboard");
-      }
+      afterLogin(response.payload);
     } catch (err: any) {
       console.error("Failed to login:", err);
 
@@ -79,6 +69,8 @@ const LoginForm = ({ onSwitchToRegister, hideHeader = false }: LoginFormProps) =
           </p>
         </div>
       )}
+
+      <SocialLogin />
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 sm:space-y-4.5">
         {/* Phone Field */}

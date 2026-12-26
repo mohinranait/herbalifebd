@@ -27,13 +27,15 @@ import {
   Zap,
 } from 'lucide-react';
 import { PRODUCT_IMG } from '@/lib/default-import';
-import { CURRENCY } from '@/lib/envSecret';
+import { BASE_URL, CURRENCY } from '@/lib/envSecret';
 import { computeEffectivePrice } from '@/lib/pricing';
+import MobileBuyBar from './MobileBuyBar';
 import RequestQuote from './RequestQuote';
 import VideoSection from './VideoSection';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import ViewHTML from '@/components/shared/html-viewer/HTMLView';
+import RegisterOfferNote from '@/components/shared/RegisterOfferNote';
 import StarRating from '@/components/shared/StarRating';
 import { formatDistanceToNow } from 'date-fns';
 import { useGetCommentByProductIdQuery } from '@/redux/service/comments';
@@ -487,14 +489,31 @@ const ProductView = ({ product, preview = false }: Props) => {
   const whatsappNumber = appSetting?.contactPhone
     ? formatWhatsappNumber(appSetting.contactPhone)
     : '';
+  // The link on a line of its own: WhatsApp then shows the product's picture with it
+  const productUrl = `${BASE_URL}/products/${encodeURIComponent(product.slug)}`;
   const whatsappUrl = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-        `হ্যালো! আমি "${product.name}"${isVariant && currentVariation ? ` (${currentVariation.name})` : ''} সম্পর্কে জানতে এবং অর্ডার করতে চাই।`
+        `হ্যালো! আমি "${product.name}"${isVariant && currentVariation ? ` (${currentVariation.name})` : ''} সম্পর্কে জানতে এবং অর্ডার করতে চাই।\n\n${productUrl}`
       )}`
     : '';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+      <MobileBuyBar
+        outOfStock={isOutOfStock}
+        disabled={!areAllAttributesSelected()}
+        onAddToCart={() => handleAddToCart('cart')}
+        onBuyNow={() => handleAddToCart('order')}
+        selection={
+          isVariant && currentVariation
+            ? { name: currentVariation.name, price: `${CURRENCY} ${offerPrice.toLocaleString()}` }
+            : undefined
+        }
+        onChangeSelection={() =>
+          document.getElementById('product-options')?.scrollIntoView({ behavior: 'smooth' })
+        }
+      />
+
       {/* --------------------------------------------------------------------- */}
       {/* LEFT COLUMN: STICKY PRODUCT IMAGE GALLERY                             */}
       {/* --------------------------------------------------------------------- */}
@@ -609,7 +628,7 @@ const ProductView = ({ product, preview = false }: Props) => {
         {/* ATTRIBUTE SELECTORS (Color, Size, Flavor, Weight, etc.)           */}
         {/* ----------------------------------------------------------------- */}
         {attributeGroups.length > 0 && (
-          <div className="space-y-3.5 pt-2">
+          <div id="product-options" className="space-y-3.5 pt-2 scroll-mt-20">
             {attributeGroups.map((group) => {
               const currentValue = resolvedSelectedAttributes[group.name] || group.values[0];
 
@@ -654,7 +673,7 @@ const ProductView = ({ product, preview = false }: Props) => {
 
         {/* Fallback for flat variant products without attributes */}
         {attributeGroups.length === 0 && isVariant && product.variations && product.variations.length > 0 && (
-          <div className="space-y-2.5 pt-2">
+          <div id="product-options" className="space-y-2.5 pt-2 scroll-mt-20">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
                 ভ্যারিয়েন্ট নির্বাচন করুন:
@@ -747,6 +766,8 @@ const ProductView = ({ product, preview = false }: Props) => {
         {/* ACTION BUTTONS (Placed below quantity, above delivery card)       */}
         {/* ----------------------------------------------------------------- */}
         <div className="pt-2 space-y-2.5">
+          {!isOutOfStock && <RegisterOfferNote amount={offerPrice * quantity} showEligible />}
+
           <div className="grid grid-cols-2 gap-3">
             {/* Cart Button (Secondary Outlined Brand) */}
             <button

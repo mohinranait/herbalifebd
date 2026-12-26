@@ -33,6 +33,9 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
   const shop = shopContact(settings);
   const items = order?.items || [];
   const pricing = order?.pricing;
+  // The two parts of the discount: the offer for customers with an account, and the coupon
+  const memberDiscount = order?.memberDiscount || 0;
+  const otherDiscount = (pricing?.discount || 0) - memberDiscount;
   const shipping = order?.shippingAddress;
 
   const handleDownloadInvoice = async () => {
@@ -251,13 +254,23 @@ const OrderItemTable: React.FC<Props> = ({ order }) => {
                 </TableCell>
               </TableRow>
             ) : null}
-            {pricing?.discount && pricing.discount > 0 ? (
+            {memberDiscount > 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={3} className="text-right text-xs text-emerald-600 py-2 font-medium">
+                  Register Offer
+                </TableCell>
+                <TableCell className="text-right text-xs font-bold text-emerald-600 py-2 pr-4">
+                  - {CURRENCY} {memberDiscount.toLocaleString("en-IN")}
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {otherDiscount > 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={3} className="text-right text-xs text-emerald-600 py-2 font-medium">
                   Coupon Discount ({order.coupon?.code || "Discount"})
                 </TableCell>
                 <TableCell className="text-right text-xs font-bold text-emerald-600 py-2 pr-4">
-                  - {CURRENCY} {pricing.discount.toLocaleString("en-IN")}
+                  - {CURRENCY} {otherDiscount.toLocaleString("en-IN")}
                 </TableCell>
               </TableRow>
             ) : null}

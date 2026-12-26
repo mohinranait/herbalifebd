@@ -13,6 +13,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { useState } from "react";
 import { useValidateCouponMutation } from "@/redux/service/coupons";
 import { toast } from "sonner";
+import RegisterOfferNote from "@/components/shared/RegisterOfferNote";
 
 export type AppliedCouponState = {
   code: string;
@@ -27,6 +28,9 @@ type Props = {
   appliedCoupon: AppliedCouponState | null;
   onApplyCoupon: (coupon: AppliedCouponState | null) => void;
   couponEnabled?: boolean;
+  /** The discount for customers with an account, and its percentage */
+  memberDiscount: number;
+  memberPercent: number;
 };
 
 const RightBar = ({
@@ -37,6 +41,8 @@ const RightBar = ({
   appliedCoupon,
   onApplyCoupon,
   couponEnabled = true,
+  memberDiscount,
+  memberPercent,
 }: Props) => {
   const t = useTranslation();
   const { register, formState: { errors } } = form;
@@ -45,7 +51,7 @@ const RightBar = ({
   const [validateCoupon, { isLoading: validatingCoupon }] = useValidateCouponMutation();
 
   const discount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, subtotal) : 0;
-  const total = Math.max(0, subtotal + deliveryCharge - discount);
+  const total = Math.max(0, subtotal + deliveryCharge - discount - memberDiscount);
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
@@ -211,6 +217,15 @@ const RightBar = ({
           </div>
         )}
 
+        {memberDiscount > 0 && (
+          <div className="flex justify-between text-slate-600">
+            <span>রেজিস্ট্রেশন ছাড় ({memberPercent.toLocaleString("bn-BD")}%)</span>
+            <span className="text-rose-600 font-semibold">
+              -{CURRENCY} {memberDiscount.toLocaleString("en-IN")}
+            </span>
+          </div>
+        )}
+
         <Separator />
 
         <div className="flex justify-between items-baseline pt-1">
@@ -251,6 +266,8 @@ const RightBar = ({
           </div>
         </div>
       )}
+
+      <RegisterOfferNote amount={subtotal - discount} />
 
       {/* Place Order CTA Button */}
       <Button

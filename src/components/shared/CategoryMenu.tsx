@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { categoryHref } from "@/lib/category-link";
 import { PRODUCT_IMG } from "@/lib/default-import";
 import { cn } from "@/lib/utils";
 import { ICategory } from "@/redux/service/categories/type";
@@ -109,7 +110,7 @@ export default function CategoryMenu({ categories }: { categories: ICategory[] }
               <div key={cat.id} className="min-w-0">
                 <DropdownMenuItem asChild>
                   <Link
-                    href={`/shop?category=${cat.id}`}
+                    href={categoryHref(cat)}
                     className="group/item flex items-center gap-3 p-2 rounded-xl border border-transparent cursor-pointer transition-colors focus:border-brand-border focus:bg-brand-light"
                   >
                     <span className="w-14 h-14 rounded-lg overflow-hidden bg-slate-50 border border-slate-200 shrink-0">
@@ -138,7 +139,7 @@ export default function CategoryMenu({ categories }: { categories: ICategory[] }
                     {children.map((child) => (
                       <DropdownMenuItem key={child.id} asChild>
                         <Link
-                          href={`/shop?category=${child.id}`}
+                          href={categoryHref(child)}
                           className="block truncate px-2 py-1 rounded-md text-[13px] text-slate-600 cursor-pointer transition-colors focus:bg-brand-light focus:text-brand"
                         >
                           {child.name}

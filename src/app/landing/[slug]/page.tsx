@@ -35,7 +35,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     keywords: product?.tags?.join(',') || '',
     alternates: {
-      canonical: `${BASE_URL}/landing/${slug}`,
+      // The same product as on its shop page: Google counts both as that one page
+      canonical: `${BASE_URL}/products/${slug}`,
     },
     openGraph: {
       title,

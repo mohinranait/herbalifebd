@@ -11,6 +11,7 @@ export const TAG = {
   brands: "sf:brands",
   sliders: "sf:sliders",
   setting: "sf:setting",
+  config: "sf:config",
   comments: "sf:comments",
   questions: "sf:questions",
   faqs: "sf:faqs",

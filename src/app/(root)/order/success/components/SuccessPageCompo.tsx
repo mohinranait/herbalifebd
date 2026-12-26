@@ -52,6 +52,8 @@ const SuccessPageCompo = () => {
 
   useEffect(() => {
     if (!order?.id || !appSetting?.tracking) return;
+    // The link opened again later, maybe on another phone: Meta would count it as a new order after two days
+    if (Date.now() - new Date(order.createdAt).getTime() > 24 * 60 * 60 * 1000) return;
     trackPurchase(appSetting.tracking, {
       id: order.id,
       invoiceNumber: order.invoiceNumber,

@@ -21,7 +21,7 @@ const InstagramIcon = () => (
   </svg>
 );
 
-const Footer = async ({ hasBrands = false }: { hasBrands?: boolean }) => {
+const Footer = async ({ hasBrands = false, hasOffers = false }: { hasBrands?: boolean; hasOffers?: boolean }) => {
   const appSetting = await getAppSetting();
 
   const {
@@ -40,7 +40,7 @@ const Footer = async ({ hasBrands = false }: { hasBrands?: boolean }) => {
     : "মতিঝিল, ঢাকা-১০০০, বাংলাদেশ";
 
   return (
-    <footer className="bg-slate-900 text-slate-300 pt-10 md:pt-14 pb-8 rounded-t-2xl md:rounded-none border-t border-slate-800">
+    <footer className="bg-slate-900 text-slate-300 pt-10 md:pt-14 pb-24 md:pb-8 rounded-t-2xl md:rounded-none border-t border-slate-800">
       <div className="container mx-auto px-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
           {/* Column 1: Brand & Contact Info */}
@@ -131,11 +131,13 @@ const Footer = async ({ hasBrands = false }: { hasBrands?: boolean }) => {
                   সকল প্রডাক্ট
                 </Link>
               </li>
-              <li>
-                <Link href="/offers" className="hover:text-brand transition-colors">
-                  হট অফার
-                </Link>
-              </li>
+              {hasOffers && (
+                <li>
+                  <Link href="/offers" className="hover:text-brand transition-colors">
+                    হট অফার
+                  </Link>
+                </li>
+              )}
               {hasBrands && (
                 <li>
                   <Link href="/#brands" className="hover:text-brand transition-colors">

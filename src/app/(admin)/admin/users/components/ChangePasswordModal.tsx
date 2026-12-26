@@ -69,7 +69,7 @@ export default function ChangePasswordModal({ isOpen, setIsOpen, user }: Props) 
       open={isOpen}
       onOpenChange={handleOpenChange}
       title="Change User Password"
-      description={`Set a new password for ${user.name} (${user.phone})`}
+      description={`Set a new password for ${user.name} (${user.phone || user.email || 'Google / Facebook account'})`}
       icon={<KeyRound className="h-5 w-5" />}
       className="sm:max-w-md"
       footer={

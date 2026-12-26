@@ -1,6 +1,7 @@
 "use client";
 
 import type { ITrackingEventsConfig, ITrackingSettings } from "@/models/app-setting";
+import { metaMatchData, phoneDigits, splitName } from "./meta-match";
 
 declare global {
   interface Window {
@@ -10,6 +11,8 @@ declare global {
       loaded?: boolean;
       version?: string;
       push?: (...args: unknown[]) => void;
+      disablePushState?: boolean;
+      allowDuplicatePageViews?: boolean;
     };
     _fbq?: unknown;
     dataLayer?: Record<string, unknown>[];
@@ -43,32 +46,10 @@ type TrackingEventKey = keyof ITrackingEventsConfig;
 const USER_DATA_STORAGE_KEY = "tracking_user_data_v1";
 let cachedUserData: ClientUserData | null = null;
 let initializedPixelId: string | null = null;
-let lastAppliedMatchKey: string | null = null;
+let customerIsKnown = false;
 
 function getCurrency(currency?: string): string {
   return currency || "BDT";
-}
-
-function normalizePhoneDigits(rawPhone?: string | null): string | undefined {
-  if (!rawPhone) return undefined;
-  let digits = rawPhone.replace(/\D/g, "");
-  if (!digits) return undefined;
-  if (digits.startsWith("0") && digits.length === 11) {
-    digits = `88${digits}`;
-  } else if (digits.length === 10 && digits.startsWith("1")) {
-    digits = `880${digits}`;
-  }
-  return digits;
-}
-
-function splitName(fullName?: string | null): { firstName?: string; lastName?: string } {
-  if (!fullName) return {};
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return {};
-  return {
-    firstName: parts[0],
-    lastName: parts.length > 1 ? parts.slice(1).join(" ") : undefined,
-  };
 }
 
 export function setTrackingUserData(userData: ClientUserData | null) {
@@ -84,8 +65,15 @@ export function setTrackingUserData(userData: ClientUserData | null) {
     return;
   }
 
+  // Somebody else on the same device: nothing of the first one may be mixed with it. An account
+  // may order for another phone number, a guest with another number is another person.
+  const before = getTrackingUserData();
+  const samePerson = before?.userId
+    ? !userData.userId || before.userId === userData.userId
+    : !before?.phone || !userData.phone || phoneDigits(before.phone) === phoneDigits(userData.phone);
+
   const merged: ClientUserData = {
-    ...(cachedUserData || {}),
+    ...(samePerson ? before : {}),
     ...Object.fromEntries(
       Object.entries(userData).filter(([, v]) => v !== undefined && v !== null && v !== "")
     ),
@@ -147,33 +135,40 @@ function isGtmOrGa4Active(tracking?: ITrackingSettings | null): boolean {
   );
 }
 
-function buildMetaMatchData(userData?: ClientUserData | null): Record<string, string> | null {
-  if (!userData) return null;
-  const { firstName, lastName } = splitName(userData.fullName);
-  const phone = normalizePhoneDigits(userData.phone);
-  const email = userData.email?.trim().toLowerCase();
+const readCookie = (name: string) =>
+  document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
 
-  const matchData: Record<string, string> = {};
-  if (email) matchData.em = email;
-  if (phone) matchData.ph = phone;
-  if (firstName) matchData.fn = firstName.toLowerCase();
-  if (lastName) matchData.ln = lastName.toLowerCase();
-  if (userData.city) matchData.ct = userData.city.trim().toLowerCase();
-  if (userData.postalCode) matchData.zp = userData.postalCode.trim().toLowerCase();
-  if (userData.userId) matchData.external_id = String(userData.userId);
-  if (Object.keys(matchData).length === 0) return null;
-
-  matchData.country = (userData.country || "bd").trim().toLowerCase();
-  return matchData;
+/**
+ * Writes `_fbp` / `_fbc` the way the Pixel does: on the widest domain the browser accepts, so that
+ * the shop has one cookie with and without "www.". The number after "fb" says which domain that is
+ * (example.com = 1, www.example.com = 2).
+ */
+function writeMetaCookie(name: "_fbp" | "_fbc", id: string) {
+  const parts = window.location.hostname.split(".");
+  for (let index = 0; index <= parts.length; index++) {
+    const domain = index < parts.length ? ` domain=.${parts.slice(-(index + 1)).join(".")};` : "";
+    const level = Math.min(index, parts.length - 1);
+    document.cookie = `${name}=fb.${level}.${Date.now()}.${id};${domain} path=/; max-age=${60 * 60 * 24 * 90}; SameSite=Lax`;
+    if (readCookie(name)?.endsWith(`.${id}`)) return;
+  }
 }
 
 function ensureFbpCookie() {
-  if (typeof document === "undefined") return;
-  if (document.cookie.split(";").some((c) => c.trim().startsWith("_fbp="))) return;
-  const rand10 = Math.floor(1000000000 + Math.random() * 9000000000);
-  const fbpValue = `fb.1.${Date.now()}.${rand10}`;
-  const maxAge = 60 * 60 * 24 * 90; // 90 days
-  document.cookie = `_fbp=${encodeURIComponent(fbpValue)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  if (typeof document === "undefined" || readCookie("_fbp")) return;
+  writeMetaCookie("_fbp", String(Math.floor(1000000000 + Math.random() * 9000000000)));
+}
+
+/**
+ * Remembers the ad a visitor came from (`?fbclid=` in the address), also when the Pixel is blocked.
+ * The same click is written only once: the time in the cookie is the time of the click.
+ */
+function rememberAdClick() {
+  const fbclid = new URLSearchParams(window.location.search).get("fbclid");
+  if (!fbclid || readCookie("_fbc")?.endsWith(`.${fbclid}`)) return;
+  writeMetaCookie("_fbc", fbclid);
 }
 
 /**
@@ -189,11 +184,12 @@ export function ensureMetaPixelInitialized(
   const pixelId = tracking?.metaPixelId?.trim();
   if (!pixelId) return;
 
+  // Before the first event of the page, whichever component sends it: its copy from the server
+  // reads both cookies
   ensureFbpCookie();
+  rememberAdClick();
 
-  const resolvedUser = getTrackingUserData(userData);
-  const matchData = buildMetaMatchData(resolvedUser);
-  const matchKey = matchData ? `${pixelId}:${JSON.stringify(matchData)}` : `${pixelId}:anon`;
+  const matchData = metaMatchData(getTrackingUserData(userData));
 
   if (typeof window.fbq !== "function") {
     const fbqStub = function (...args: unknown[]) {
@@ -208,35 +204,21 @@ export function ensureMetaPixelInitialized(
     fbqStub.loaded = true;
     fbqStub.version = "2.0";
     fbqStub.queue = [];
+    // Every page view is sent by trackPageView() with an event id, which the server repeats. Without
+    // these two the Pixel sends its own one without an id when the address changes, and drops ours.
+    fbqStub.disablePushState = true;
+    fbqStub.allowDuplicatePageViews = true;
     window.fbq = fbqStub;
     if (!window._fbq) window._fbq = fbqStub;
-
-    if (matchData) {
-      window.fbq("init", pixelId, matchData);
-    } else {
-      window.fbq("init", pixelId);
-    }
-    initializedPixelId = pixelId;
-    lastAppliedMatchKey = matchKey;
-    return;
   }
 
-  if (initializedPixelId !== pixelId) {
-    if (matchData) {
-      window.fbq("init", pixelId, matchData);
-    } else {
-      window.fbq("init", pixelId);
-    }
-    initializedPixelId = pixelId;
-    lastAppliedMatchKey = matchKey;
-    return;
-  }
-
-  // Only re-call fbq('init') when actual customer matching data newly arrives/changes
-  if (matchData && lastAppliedMatchKey !== matchKey) {
-    window.fbq("init", pixelId, matchData);
-    lastAppliedMatchKey = matchKey;
-  }
+  // Once more when the customer becomes known. The Pixel takes this only once per page load, a
+  // later init is refused with a warning.
+  if (initializedPixelId === pixelId && (customerIsKnown || !matchData)) return;
+  if (matchData) window.fbq("init", pixelId, matchData);
+  else window.fbq("init", pixelId);
+  initializedPixelId = pixelId;
+  customerIsKnown = Boolean(matchData);
 }
 
 export function applyMetaAdvancedMatching(
@@ -257,7 +239,7 @@ function buildDataLayerUserData(userData?: ClientUserData | null): Record<string
   if (!resolved) return undefined;
 
   const { firstName, lastName } = splitName(resolved.fullName);
-  const digits = normalizePhoneDigits(resolved.phone);
+  const digits = phoneDigits(resolved.phone);
   const email = resolved.email?.trim().toLowerCase();
 
   const addressObj: Record<string, string> = {};
@@ -772,7 +754,6 @@ export function trackAddPaymentInfo(
   const eventId = generateEventId("api");
   const currency = getCurrency();
   const value = Number(totalValue) || 0;
-  const numItems = items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
 
   if (userData) setTrackingUserData(userData);
 
@@ -786,7 +767,6 @@ export function trackAddPaymentInfo(
         quantity: i.quantity,
         item_price: i.price,
       })),
-      num_items: numItems,
       content_type: "product",
       value,
       currency,
@@ -911,7 +891,8 @@ export function trackPurchase(
 export function trackCompleteRegistration(
   tracking: ITrackingSettings | null | undefined,
   userId?: string,
-  userData?: ClientUserData | null
+  userData?: ClientUserData | null,
+  method: "phone" | "social" = "phone"
 ) {
   if (!isEventEnabled(tracking, "completeRegistration")) return;
   const eventId = userId ? `reg_${userId}` : generateEventId("reg");
@@ -939,7 +920,7 @@ export function trackCompleteRegistration(
     "sign_up",
     eventId,
     {
-      method: "phone",
+      method,
     },
     false,
     resolvedUserData

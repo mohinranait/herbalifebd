@@ -143,7 +143,7 @@ function UpdateComponent({ userId }: Props) {
         {/* ------------------------------------------------------------------ */}
 
         <div className="lg:col-span-4">
-          <Card className="sticky top-6 p-6">
+          <Card className="sticky top-22 p-6">
 
             <div className="flex flex-col items-center text-center">
 
@@ -186,7 +186,7 @@ function UpdateComponent({ userId }: Props) {
                     size={18}
                   />
 
-                  <span>{user?.phone}</span>
+                  <span>{user?.phone || user?.email || 'Google / Facebook account'}</span>
                 </div>
 
                 <div className="flex items-center gap-3 text-sm">

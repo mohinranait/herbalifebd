@@ -12,6 +12,8 @@ import { itemSource } from "@/lib/order-resellers";
 import { OrmIncludeBuilder } from "@/lib/orm-types";
 import { PHONE_MESSAGE, normalizePhone } from "@/lib/phone";
 import { computeEffectivePrice } from "@/lib/pricing";
+import { offerDiscount, registerOffer } from "@/lib/register-offer";
+import { canUseRegisterOffer, claimRegisterOffer } from "@/lib/register-offer-use";
 import { clientIp, takeAttempt, tooManyAttempts } from "@/lib/rate-limit";
 import { TRANSACTION_ID_MESSAGE, isTransactionId, normalizeTransactionId } from "@/lib/transaction-id";
 import { trackServerEvent } from "@/lib/server-tracking";
@@ -105,17 +107,23 @@ type CreateOrderRequestBody = {
   };
   /** The total the customer saw when they confirmed the order */
   expectedTotal?: number;
+  /** The discount for customers with an account that was part of that total */
+  memberDiscount?: number;
 };
 
 /** The order would cost more than the customer was shown (prices kept in the cart are old). */
 class PriceChangedError extends Error {
   constructor(
     readonly items: ICurrentItemPrice[],
-    readonly couponDiscount?: number
+    readonly couponDiscount?: number,
+    readonly memberDiscount?: number,
+    reason = "পণ্যের দাম, ছাড় বা ডেলিভারি চার্জ পরিবর্তন হয়েছে।"
   ) {
-    super("পণ্যের দাম, ছাড় বা ডেলিভারি চার্জ পরিবর্তন হয়েছে। নতুন মোট দেখে আবার অর্ডার কনফার্ম করুন।");
+    super(`${reason} নতুন মোট দেখে আবার অর্ডার কনফার্ম করুন।`);
   }
 }
+
+const OFFER_USED_MESSAGE = "রেজিস্ট্রেশনের ছাড়টি এই অ্যাকাউন্ট বা মোবাইল নম্বরে আগেই নেওয়া হয়েছে।";
 
 const currentPrices = (prepared: PreparedItem[]): ICurrentItemPrice[] =>
   prepared.map(({ product, variation, row }) => ({
@@ -425,12 +433,25 @@ export async function POST(req: Request) {
       couponDiscount = Math.min(requestedDiscount, subtotal);
     }
 
-    const total = Math.max(0, subtotal - couponDiscount + shippingCharge);
+    // The offer for customers with an account, on what is left after a coupon
+    const offer = isAdmin ? null : registerOffer(setting);
+    const memberDiscount =
+      offer && requester && (await canUseRegisterOffer(offer, requester.id, phone))
+        ? offerDiscount(offer, subtotal - couponDiscount)
+        : 0;
+
+    const total = Math.max(0, subtotal - couponDiscount - memberDiscount + shippingCharge);
 
     // Never charge more than the customer agreed to
     const { expectedTotal } = body;
     if (typeof expectedTotal === "number" && total - expectedTotal > 0.01) {
-      throw new PriceChangedError(currentPrices(prepared), couponDiscount);
+      const offerUsed = Number(body.memberDiscount) > 0 && memberDiscount === 0;
+      throw new PriceChangedError(
+        currentPrices(prepared),
+        couponDiscount,
+        memberDiscount,
+        offerUsed ? OFFER_USED_MESSAGE : undefined
+      );
     }
 
     let invoiceNumber = "";
@@ -458,10 +479,16 @@ export async function POST(req: Request) {
 
     let createdOrder: { id: string } | null = null;
     let couponClaimed = false;
+    let releaseOffer: (() => Promise<void>) | null = null;
     try {
       if (appliedCoupon) {
         couponClaimed = await claimCouponUse(appliedCoupon);
         if (!couponClaimed) throw new Error(COUPON_LIMIT_MESSAGE);
+      }
+      if (offer?.firstOrderOnly && memberDiscount > 0 && requester && phone) {
+        releaseOffer = await claimRegisterOffer(offer, requester.id, phone);
+        // Another order of this customer was faster
+        if (!releaseOffer) throw new PriceChangedError(currentPrices(prepared), couponDiscount, 0, OFFER_USED_MESSAGE);
       }
 
       createdOrder = (await db.orm.public.Order.create({
@@ -471,12 +498,13 @@ export async function POST(req: Request) {
         totalItems: prepared.length,
         totalQuantity,
         subtotal,
-        discount: couponDiscount,
+        discount: couponDiscount + memberDiscount,
         shippingCharge,
         tax: 0,
         total,
         couponCode,
         couponDiscount,
+        memberDiscount,
         fullName: shippingAddress.fullName,
         phone,
         address: shippingAddress.address,
@@ -506,6 +534,8 @@ export async function POST(req: Request) {
         orderId ? db.orm.public.Order.where({ id: orderId }).delete() : null,
       ]);
       throw orderCreationError;
+    } finally {
+      await releaseOffer?.();
     }
 
     if (!createdOrder) {
@@ -525,6 +555,9 @@ export async function POST(req: Request) {
       ga4EventName: "purchase",
       eventId: `purchase_${createdOrder.id}`,
       eventSourceUrl: body.eventSourceUrl || undefined,
+      // Only the checkout of the shop sends its address. An order written in the admin panel came by
+      // phone or in a message, and must not be counted for the browser of the admin
+      actionSource: isAdmin && !body.eventSourceUrl ? "other" : "website",
       value: total,
       shipping: shippingCharge,
       tax: 0,
@@ -568,6 +601,7 @@ export async function POST(req: Request) {
         message: error.message,
         items: error.items,
         couponDiscount: error.couponDiscount,
+        memberDiscount: error.memberDiscount,
       };
       return NextResponse.json(answer, { status: 409 });
     }

@@ -7,7 +7,7 @@ import { CategoryCard, CategoryCardSkeleton, getDisplayCategories } from './Cate
 const GRID = 'grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:gap-4 lg:grid-cols-6';
 
 const Categories = () => {
-  const { data, isLoading } = useGetCategoriesQuery('page=1&limit=20&isDelete=false&status=true');
+  const { data, isLoading } = useGetCategoriesQuery('page=1&limit=20&isDelete=false&status=true&hasProducts=true');
   const categories = getDisplayCategories(data?.data);
 
   if (!isLoading && categories.length === 0) {

@@ -28,7 +28,7 @@ const ContactUsComponent = async () => {
 
        
 
-        <SectionHeader className="mb-6" title={"Contact Our Support Team"} description="Have questions about your order, shipping,
+        <SectionHeader as="h1" className="mb-6" title={"Contact Our Support Team"} description="Have questions about your order, shipping,
             returns, or products? We are here to help." />
 
 

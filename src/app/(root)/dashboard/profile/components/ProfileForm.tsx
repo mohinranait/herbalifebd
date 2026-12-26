@@ -45,7 +45,7 @@ const ProfileForm = ({ findUser }: Props) => {
 
     const payload: TUserInput = {
       name: formData.name.trim(),
-      phone: findUser.phone,
+      phone: findUser.phone || formData.phone.trim(),
       role: findUser.role,
       status: findUser.status,
     };
@@ -145,23 +145,30 @@ const ProfileForm = ({ findUser }: Props) => {
               <Label htmlFor="phone" className="text-xs font-semibold text-slate-700">
                 মোবাইল নাম্বার
               </Label>
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400">
-                <Lock className="w-2.5 h-2.5" />
-                <span>স্থায়ী নম্বর</span>
-              </span>
+              {findUser.phone && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>স্থায়ী নম্বর</span>
+                </span>
+              )}
             </div>
             <div className="relative">
               <Input
                 id="phone"
+                type="tel"
                 value={formData.phone}
-                readOnly
-                disabled
-                className="h-10 text-xs sm:text-sm border-slate-200 bg-slate-50 text-slate-600 pl-8 cursor-not-allowed"
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                // Someone who came with Google or Facebook may add a number, once
+                disabled={!isEditing || Boolean(findUser.phone)}
+                placeholder="01xxxxxxxxx"
+                className="h-10 text-xs sm:text-sm border-slate-200 disabled:bg-slate-50 disabled:text-slate-600 pl-8 disabled:cursor-not-allowed"
               />
               <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             </div>
             <p className="text-[11px] text-slate-400">
-              অ্যাকাউন্টের নিরাপত্তার স্বার্থে মোবাইল নাম্বার পরিবর্তনযোগ্য নয়।
+              {findUser.phone
+                ? "অ্যাকাউন্টের নিরাপত্তার স্বার্থে মোবাইল নাম্বার পরিবর্তনযোগ্য নয়।"
+                : "আপনার মোবাইল নাম্বার যোগ করুন। একবার যোগ করলে পরে আর বদলানো যাবে না।"}
             </p>
           </div>
         </div>

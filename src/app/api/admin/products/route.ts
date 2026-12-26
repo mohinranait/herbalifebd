@@ -3,9 +3,38 @@ import { computeEffectivePrice } from "@/lib/pricing";
 import { priceOrNull, wholeNumber } from "@/lib/product-input";
 import { measurementColumns } from "@/lib/product-measurements";
 import { productSlug } from "@/lib/slug";
+import { withCategoryAndBrand } from "@/lib/storefront-data";
 import { savedSku, skuProblem } from "@/lib/variation-skus";
 import { OrmFieldAccessor, OrmIncludeBuilder, getErrorMessage } from "@/lib/orm-types";
 import { NextRequest, NextResponse } from "next/server";
+
+// What the table of the admin panel shows. The long texts stay out: with them the answer of the
+// database came in several trips instead of one.
+const LIST_FIELDS = [
+  "id",
+  "name",
+  "slug",
+  "gallery",
+  "price",
+  "discountPrice",
+  "discountParcent",
+  "productType",
+  "categoryId",
+  "brandId",
+  "resellerId",
+  "resellerCode",
+  "stock",
+  "trackStock",
+  "isFreeShipping",
+  "isFeatured",
+  "status",
+  "totalSold",
+  "totalReviews",
+  "ratingsAverage",
+  "createdAt",
+] as const;
+
+type ListRow = { id: string; categoryId?: string | null; brandId?: string | null; resellerId?: string | null };
 
 function computeProductEffectivePrice(
   productType: string | undefined,
@@ -191,22 +220,33 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const [total, products] = await Promise.all([
-      collection.count(),
-      collection
-        .include("category", (c: OrmIncludeBuilder) => c.select("id", "name", "slug"))
-        .include("brand", (b: OrmIncludeBuilder) => b.select("id", "name", "slug"))
-        .include("reseller", (r: OrmIncludeBuilder) => r.select("id", "name", "phone"))
+    const listPage = collection
+      .orderBy((p: OrmFieldAccessor) => p.createdAt.desc())
+      .offset(skip)
+      .limit(limit);
+
+    // Side by side, each small enough to arrive in one trip. An `include` of the category, the
+    // brand or the reseller would load them for every product there is, before the page is cut out.
+    const [total, products, withVariations, resellers] = await Promise.all([
+      collection.count() as Promise<number>,
+      withCategoryAndBrand(listPage.select(...LIST_FIELDS).all() as Promise<ListRow[]>),
+      listPage
+        .select("id")
         .include("variations", (v: OrmIncludeBuilder) => v.all())
-        .orderBy((p: OrmFieldAccessor) => p.createdAt.desc())
-        .offset(skip)
-        .limit(limit)
-        .all(),
+        .all() as Promise<Array<{ id: string; variations: unknown[] }>>,
+      db.orm.public.Reseller.select("id", "name", "phone").all() as Promise<Array<{ id: string }>>,
     ]);
+
+    const variationsOf = new Map(withVariations.map((row) => [row.id, row.variations]));
+    const resellerById = new Map(resellers.map((reseller) => [reseller.id, reseller]));
 
     return NextResponse.json({
       success: true,
-      data: products,
+      data: products.map((product) => ({
+        ...product,
+        variations: variationsOf.get(product.id) ?? [],
+        reseller: resellerById.get(product.resellerId ?? "") ?? null,
+      })),
       meta: {
         total,
         page,

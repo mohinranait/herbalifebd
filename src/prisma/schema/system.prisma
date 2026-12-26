@@ -48,6 +48,8 @@ model AppSetting {
   customJs           String?
   orderStatusConfig  Json?
   tracking           Json?
+  // The discount for customers with an account: { enabled, percent, firstOrderOnly }
+  registerOffer      Json?
   createdAt          temporal.CreatedAt
   updatedAt          temporal.UpdatedAt
 
@@ -55,11 +57,13 @@ model AppSetting {
 }
 
 model AppConfig {
-  id         ObjectId           @id @map("_id")
-  email      Json?
-  cloudinary Json?
-  createdAt  temporal.CreatedAt
-  updatedAt  temporal.UpdatedAt
+  id          ObjectId           @id @map("_id")
+  email       Json?
+  cloudinary  Json?
+  // Login with Google and Facebook: { google: { status, id, secret (sealed) }, facebook: … }
+  socialLogin Json?
+  createdAt   temporal.CreatedAt
+  updatedAt   temporal.UpdatedAt
 
   @@map("app_configs")
 }

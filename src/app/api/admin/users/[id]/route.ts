@@ -1,5 +1,6 @@
 import { userSchema } from "@/components/validations/user.schema";
 import { OrmFieldAccessor, getErrorMessage } from "@/lib/orm-types";
+import { PHONE_MESSAGE, normalizePhone } from "@/lib/phone";
 import { db } from "@/prisma/db";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
@@ -136,9 +137,21 @@ export async function PATCH(
       );
     }
 
-    const { phone, password: nextPassword } = parsed.data;
+    const { password: nextPassword } = parsed.data;
+    let phone = parsed.data.phone || undefined;
 
-    if (!isAdmin && phone && phone !== existingUser.phone) {
+    if (!phone && existingUser.phone) {
+      return NextResponse.json({ success: false, message: "Phone field is required" }, { status: 400 });
+    }
+
+    // Someone who came with Google or Facebook has no number yet: they may add it, once
+    const addsPhone = !isAdmin && phone && !existingUser.phone;
+    if (addsPhone) {
+      phone = normalizePhone(phone) ?? undefined;
+      if (!phone) return NextResponse.json({ success: false, message: PHONE_MESSAGE }, { status: 400 });
+    }
+
+    if (!isAdmin && !addsPhone && phone && phone !== existingUser.phone) {
       return NextResponse.json(
         {
           success: false,
@@ -148,7 +161,7 @@ export async function PATCH(
       );
     }
 
-    if (isAdmin && phone && phone !== existingUser.phone) {
+    if (phone && phone !== existingUser.phone) {
       const duplicate = await db.orm.public.User
         .where({ phone })
         .where((u: OrmFieldAccessor) => u.id.neq(id))
@@ -158,14 +171,14 @@ export async function PATCH(
         return NextResponse.json(
           {
             success: false,
-            message: "Phone already exists",
+            message: isAdmin ? "Phone already exists" : "এই মোবাইল নম্বরে আগে থেকেই একটি অ্যাকাউন্ট আছে",
           },
           { status: 409 }
         );
       }
     }
 
-    let password = String(existingUser.password || "");
+    let password: string | undefined;
     if (isAdmin && nextPassword && nextPassword.trim()) {
       const salt = bcrypt.genSaltSync(10);
       password = bcrypt.hashSync(nextPassword.trim(), salt);
@@ -174,10 +187,10 @@ export async function PATCH(
     await db.orm.public.User.where({ id }).update({
       name: parsed.data.name,
       // Only an admin may change phone, role, or status; customers edit just their own name
-      phone: isAdmin ? phone : existingUser.phone,
+      ...(phone ? { phone } : {}),
       role: isAdmin && body.role !== undefined ? body.role : existingUser.role,
       status: isAdmin && body.status !== undefined ? body.status : existingUser.status,
-      password,
+      ...(password ? { password } : {}),
     });
 
     const updatedUser = (await db.orm.public.User.first({ id })) as Record<string, unknown>;

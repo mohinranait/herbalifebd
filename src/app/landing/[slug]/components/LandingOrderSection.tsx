@@ -12,6 +12,9 @@ import { ICartItem, IOutOfStockResponse, IPriceChangedResponse } from '@/redux/s
 import { IAppSettings } from '@/models/app-setting';
 import { useCreateOrderMutation } from '@/redux/service/orders';
 import { useAppSelector } from '@/hooks/hooks';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { useRegisterOffer } from '@/hooks/useRegisterOffer';
+import RegisterOfferNote from '@/components/shared/RegisterOfferNote';
 import { useGetAppSettingQuery } from '@/redux/service/setting';
 import { trackAddPaymentInfo, trackInitiateCheckout } from '@/lib/tracking';
 import { toast } from 'sonner';
@@ -267,7 +270,12 @@ export default function LandingOrderSection({
   const isFreeShipping = Boolean(product.isFreeShipping) || qualifiesForFreeShipping;
   const deliveryCharge = isFreeShipping ? 0 : selectedZone.fee;
 
-  const grandTotal = itemsSubtotal + deliveryCharge;
+  // The discount for customers with an account; the server refused it when it was used before
+  const { percent: offerPercent, eligible, worth } = useRegisterOffer();
+  const [offerRefused, setOfferRefused] = useState(false);
+  const memberDiscount = eligible && !offerRefused ? worth(itemsSubtotal) : 0;
+
+  const grandTotal = itemsSubtotal - memberDiscount + deliveryCharge;
 
   // ---------------------------------------------------------------------------
   // FORM FIELDS STATE
@@ -277,6 +285,21 @@ export default function LandingOrderSection({
   const [address, setAddress] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [errors, setErrors] = useState<{ fullName?: string; phone?: string; address?: string }>({});
+
+  // A login with Google or Facebook leaves this page: what was typed is there again afterwards
+  useFormDraft(
+    `landing-draft-${product.id}`,
+    () => ({ fullName, phone, address, customerNote, zone: selectedZoneState, options: selectedVariantsMap, quantity: singleProductQty }),
+    (draft) => {
+      setFullName(draft.fullName);
+      setPhone(draft.phone);
+      setAddress(draft.address);
+      setCustomerNote(draft.customerNote);
+      setSelectedZone(draft.zone);
+      setSelectedVariantsMap(draft.options);
+      setSingleProductQty(draft.quantity);
+    }
+  );
 
   const validate = () => {
     const newErrors: { fullName?: string; phone?: string; address?: string } = {};
@@ -384,6 +407,7 @@ export default function LandingOrderSection({
       trackingCity: selectedZone.areaName,
       eventSourceUrl: window.location.href,
       expectedTotal: grandTotal,
+      memberDiscount,
     };
 
     trackAddPaymentInfo(appSetting?.tracking, trackedItems(), grandTotal, 'COD', {
@@ -407,6 +431,7 @@ export default function LandingOrderSection({
     } catch (err: unknown) {
       const answer = (err as { data?: Partial<IPriceChangedResponse> | IOutOfStockResponse })?.data;
       if (answer?.code === 'PRICE_CHANGED') {
+        if (answer.memberDiscount === 0) setOfferRefused(true);
         // Load the current price and delivery charge; the customer confirms the new total
         refetchAppSetting();
         router.refresh();
@@ -717,6 +742,14 @@ export default function LandingOrderSection({
                   {deliveryCharge === 0 ? 'ফ্রি' : `${CURRENCY} ${deliveryCharge.toLocaleString()}`}
                 </dd>
               </div>
+              {memberDiscount > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-300">রেজিস্ট্রেশন ছাড় ({offerPercent.toLocaleString('bn-BD')}%)</dt>
+                  <dd className="font-semibold">
+                    -{CURRENCY} {memberDiscount.toLocaleString()}
+                  </dd>
+                </div>
+              )}
               <div className="flex items-baseline justify-between gap-4 pt-2">
                 <dt className="text-lg font-bold">মোট</dt>
                 <dd className="text-3xl font-extrabold">
@@ -724,6 +757,12 @@ export default function LandingOrderSection({
                 </dd>
               </div>
             </dl>
+
+            {selectedItems.length > 0 && (
+              <div className="mt-5 rounded-lg bg-white">
+                <RegisterOfferNote amount={itemsSubtotal} />
+              </div>
+            )}
 
             <button
               type="submit"

@@ -9,6 +9,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { ShoppingBag, MapPin, CheckCircle2 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/hooks/hooks";
+import { useFormDraft } from "@/hooks/useFormDraft";
+import { useRegisterOffer } from "@/hooks/useRegisterOffer";
 import { CURRENCY } from "@/lib/envSecret";
 import PersistReady from "@/providers/PersistReady";
 import { useForm } from "react-hook-form";
@@ -67,6 +69,11 @@ function CheckoutPageContent() {
     fee: number;
   } | null>(null);
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(null);
+  // The discount for customers with an account; the server refused it when it was used before
+  const { percent: offerPercent, eligible, worth } = useRegisterOffer();
+  const [offerRefused, setOfferRefused] = useState(false);
+  const couponDiscount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, subtotal) : 0;
+  const memberDiscount = eligible && !offerRefused ? worth(subtotal - couponDiscount) : 0;
 
   const isShippingProduct = carts?.some((item) => !item.freeShipping);
   const freeShippingThreshold = Number(appSetting?.shipping?.freeShippingThreshold) || 0;
@@ -132,6 +139,21 @@ function CheckoutPageContent() {
 
   const paymentMethod = watch("payment.method");
 
+  // A login with Google or Facebook leaves this page: what was typed is there again afterwards
+  useFormDraft(
+    "checkout-draft",
+    () => {
+      const { shippingAddress, customerNote } = form.getValues();
+      return { shippingAddress, customerNote, area: zone?.areaName };
+    },
+    (draft) => {
+      if (draft.shippingAddress) setValue("shippingAddress", draft.shippingAddress);
+      if (draft.customerNote) setValue("customerNote", draft.customerNote);
+      const area = zones.find((z) => z.areaName === draft.area);
+      if (area) setZone(area);
+    }
+  );
+
   // Cash on delivery is chosen from the start, but the shop may not offer it
   useEffect(() => {
     if (paymentMethodss.length > 0 && !paymentMethodss.some((method) => method.value === paymentMethod)) {
@@ -159,7 +181,7 @@ function CheckoutPageContent() {
           ? {
               userId: user.id,
               fullName: user.name,
-              phone: user.phone,
+              phone: user.phone ?? undefined,
               country: "bd",
             }
           : undefined
@@ -184,8 +206,7 @@ function CheckoutPageContent() {
     const calculatedSubtotal =
       subtotal || carts.reduce((sum, c) => sum + (Number(c.salePrice) || 0) * (c.quantity || 1), 0);
 
-    const couponDiscount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, calculatedSubtotal) : 0;
-    const total = Math.max(0, calculatedSubtotal - couponDiscount + deliveryCharge);
+    const total = Math.max(0, calculatedSubtotal - couponDiscount - memberDiscount + deliveryCharge);
 
     trackAddPaymentInfo(
       appSetting?.tracking,
@@ -216,6 +237,7 @@ function CheckoutPageContent() {
       trackingCity: zone?.areaName || undefined,
       eventSourceUrl: typeof window !== "undefined" ? window.location.href : undefined,
       expectedTotal: total,
+      memberDiscount,
     };
 
     try {
@@ -239,6 +261,7 @@ function CheckoutPageContent() {
         if (appliedCoupon && answer.couponDiscount !== undefined) {
           setAppliedCoupon({ ...appliedCoupon, discountAmount: answer.couponDiscount });
         }
+        if (answer.memberDiscount === 0) setOfferRefused(true);
         const { data: latest } = await refetchAppSetting();
         const latestZones = latest?.shipping?.shippingZones;
         if (latestZones) {
@@ -253,8 +276,9 @@ function CheckoutPageContent() {
   };
 
   useEffect(() => {
+    // Only when there is still none: the draft may have put the chosen one back in this same moment
     if (zones.length > 0 && !zone) {
-      setZone(zones[0]);
+      setZone((current) => current ?? zones[0]);
     }
   }, [zones, zone]);
 
@@ -455,6 +479,8 @@ function CheckoutPageContent() {
                 isLoading={isLoading}
                 appliedCoupon={appliedCoupon}
                 onApplyCoupon={setAppliedCoupon}
+                memberDiscount={memberDiscount}
+                memberPercent={offerPercent}
                 couponEnabled={appSetting?.features?.couponSystem !== false}
               />
             </div>

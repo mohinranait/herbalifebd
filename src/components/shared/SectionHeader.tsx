@@ -15,6 +15,8 @@ interface Props {
   seeAllKey?: string;
   icon?: string;
   className?: string;
+  /** "h1" where this is the title of the whole page */
+  as?: 'h1' | 'h2';
 }
 
 export default function SectionHeader({
@@ -26,7 +28,8 @@ export default function SectionHeader({
   seeAllText = 'সবগুলো দেখুন',
   seeAllKey = 'see-all-text',
   icon,
-  className
+  className,
+  as: Heading = 'h2'
 }: Props) {
   const t = useTranslation();
 
@@ -40,9 +43,9 @@ export default function SectionHeader({
         <div className="flex items-center gap-2">
           {icon && <span className="text-xl md:text-2xl">{icon}</span>}
           <div>
-            <h2 className="text-lg md:text-2xl font-bold text-slate-800 tracking-tight">
+            <Heading className="text-lg md:text-2xl font-bold text-slate-800 tracking-tight">
               {displayTitle}
-            </h2>
+            </Heading>
             {displayDescription && (
               <p className="text-xs md:text-sm text-slate-500 line-clamp-1">
                 {displayDescription}

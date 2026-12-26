@@ -120,6 +120,9 @@ export interface IOrder {
 
   coupon?: ICoupon;
 
+  /** The part of the discount that comes from the offer for customers with an account */
+  memberDiscount?: number | null;
+
   shippingAddress: IShippingAddress;
 
   payment: IPayment;
@@ -157,6 +160,8 @@ export interface ICehckoutForm extends TCheckoutForm {
   eventSourceUrl?: string;
   /** The total shown to the customer: the server refuses to charge more than this */
   expectedTotal?: number;
+  /** The discount for customers with an account, as the customer saw it */
+  memberDiscount?: number;
 }
 
 /** What an ordered product costs right now */
@@ -178,6 +183,8 @@ export interface IPriceChangedResponse {
   items: ICurrentItemPrice[];
   /** What the coupon of the order is worth at the current prices, when that is known */
   couponDiscount?: number;
+  /** The same for the offer for customers with an account */
+  memberDiscount?: number;
 }
 
 /** Answer to an order for more pieces than there are (HTTP 409) */

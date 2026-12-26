@@ -6,7 +6,10 @@ export const userSchema = z.object({
     .string({ message: "Phone field is required" })
     .min(11, "Must be exactly 11 digits")
     .max(11, "Must be exactly 11 digits")
-    .regex(/^[0-9]+$/, "Phone number must contain only digits"),
+    .regex(/^[0-9]+$/, "Phone number must contain only digits")
+    // An account made with Google or Facebook has none until the customer adds it
+    .optional()
+    .or(z.literal("")),
 
   role: z.enum(['Admin', 'User',]).default('User'),
   status: z.enum(['Active', 'Pending', "Banned"]).default('Active'),

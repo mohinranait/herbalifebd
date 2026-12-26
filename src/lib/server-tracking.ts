@@ -1,8 +1,13 @@
 import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { db } from "@/prisma/db";
 import type { ITrackingEventsConfig, ITrackingSettings } from "@/models/app-setting";
 import { BASE_URL } from "./envSecret";
+import { metaMatchData, phoneDigits } from "./meta-match";
+
+// Meta switches a version off about two years after it came out
+const META_API = "https://graph.facebook.com/v27.0";
 
 export type TrackingEventKey = keyof ITrackingEventsConfig;
 
@@ -33,6 +38,8 @@ export interface ServerTrackInput {
   ga4EventName: string;
   eventId: string;
   eventSourceUrl?: string;
+  /** "other": not done by the customer on the website, for example an order the shop wrote down for them. */
+  actionSource?: "website" | "other";
   userData?: ServerUserData;
   currency?: string;
   value?: number;
@@ -52,19 +59,6 @@ export interface ServerTrackInput {
 
 function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
-}
-
-function normalizePhoneForMeta(rawPhone?: string | null): string | null {
-  if (!rawPhone) return null;
-  let digits = rawPhone.replace(/\D/g, "");
-  if (!digits) return null;
-  // Normalize Bangladesh local mobile format 01XXXXXXXXX -> 8801XXXXXXXXX
-  if (digits.startsWith("0") && digits.length === 11) {
-    digits = `88${digits}`;
-  } else if (digits.length === 10 && digits.startsWith("1")) {
-    digits = `880${digits}`;
-  }
-  return digits;
 }
 
 function extractGa4ClientId(gaCookie?: string): string {
@@ -101,7 +95,23 @@ export function isTrackingEventEnabled(
   return val !== false;
 }
 
-async function getRequestContext(explicitSourceUrl?: string) {
+/** The address of the visitor, or nothing when only the one of the shop's own network is known. */
+function publicIp(address: string): string | undefined {
+  const ip = address.trim().replace(/^::ffff:(?=\d+\.)/i, "");
+  const isPrivate = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd]|fe80:)/i.test(ip);
+  return ip && !isPrivate ? ip : undefined;
+}
+
+type RequestContext = {
+  ipAddress?: string;
+  userAgent?: string;
+  eventSourceUrl?: string;
+  fbp?: string;
+  fbc?: string;
+  gaCookie?: string;
+};
+
+async function getRequestContext(explicitSourceUrl?: string): Promise<RequestContext> {
   let ipAddress = "";
   let userAgent = "";
   let referer = "";
@@ -115,7 +125,7 @@ async function getRequestContext(explicitSourceUrl?: string) {
     const trueClientIp = hdrs.get("true-client-ip");
     const xff = hdrs.get("x-forwarded-for");
     const realIp = hdrs.get("x-real-ip");
-    ipAddress = (cfIp || trueClientIp || (xff ? xff.split(",")[0] : "") || realIp || "").trim();
+    ipAddress = cfIp || trueClientIp || (xff ? xff.split(",")[0] : "") || realIp || "";
     userAgent = hdrs.get("user-agent") || "";
     referer = hdrs.get("referer") || "";
   } catch {
@@ -137,7 +147,7 @@ async function getRequestContext(explicitSourceUrl?: string) {
   }
 
   return {
-    ipAddress: ipAddress || undefined,
+    ipAddress: publicIp(ipAddress),
     userAgent: userAgent || undefined,
     eventSourceUrl,
     fbp,
@@ -148,7 +158,7 @@ async function getRequestContext(explicitSourceUrl?: string) {
 
 function buildMetaUserData(
   userData: ServerUserData | undefined,
-  ctx: Awaited<ReturnType<typeof getRequestContext>>
+  ctx: RequestContext
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
 
@@ -157,43 +167,31 @@ function buildMetaUserData(
   if (ctx.fbp) payload.fbp = ctx.fbp;
   if (ctx.fbc) payload.fbc = ctx.fbc;
 
-  const email = userData?.email?.trim().toLowerCase();
-  if (email) payload.em = [sha256(email)];
-
-  const phone = normalizePhoneForMeta(userData?.phone);
-  if (phone) payload.ph = [sha256(phone)];
-
-  if (userData?.fullName) {
-    const parts = userData.fullName.trim().split(/\s+/).filter(Boolean);
-    if (parts.length > 0) {
-      payload.fn = [sha256(parts[0].toLowerCase())];
-    }
-    if (parts.length > 1) {
-      payload.ln = [sha256(parts.slice(1).join(" ").toLowerCase())];
-    }
-  }
-
-  if (userData?.city) {
-    payload.ct = [sha256(userData.city.trim().toLowerCase())];
-  }
-  if (userData?.postalCode) {
-    payload.zp = [sha256(userData.postalCode.trim().toLowerCase())];
-  }
-
-  const country = (userData?.country || "bd").trim().toLowerCase();
-  payload.country = [sha256(country)];
-
-  if (userData?.userId) {
-    payload.external_id = [sha256(String(userData.userId))];
+  for (const [name, value] of Object.entries(metaMatchData(userData) ?? { country: "bd" })) {
+    payload[name] = [sha256(value)];
   }
 
   return payload;
 }
 
+/** Sends events to Meta. A second time when Meta could not be reached: it knows the event by its id. */
+async function postToMeta(pixelId: string, accessToken: string, body: Record<string, unknown>, timeout: number) {
+  const send = () =>
+    fetch(`${META_API}/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(accessToken)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout),
+    });
+  const first = await send().catch(() => null);
+  return first && first.status < 500 ? first : send();
+}
+
 async function sendMetaCapi(
   tracking: ITrackingSettings,
   input: ServerTrackInput,
-  ctx: Awaited<ReturnType<typeof getRequestContext>>
+  ctx: RequestContext,
+  eventTime: number
 ) {
   if (
     !tracking.metaPixelEnabled ||
@@ -223,7 +221,9 @@ async function sendMetaCapi(
       quantity: item.quantity,
       item_price: item.price,
     }));
-    customData.num_items = input.items.reduce((sum, item) => sum + item.quantity, 0);
+    if (input.metaEventName === "InitiateCheckout" || input.metaEventName === "Purchase") {
+      customData.num_items = input.items.reduce((sum, item) => sum + item.quantity, 0);
+    }
     if (!customData.content_type) {
       customData.content_type = "product";
     }
@@ -231,8 +231,8 @@ async function sendMetaCapi(
 
   const eventPayload: Record<string, unknown> = {
     event_name: input.metaEventName,
-    event_time: Math.floor(Date.now() / 1000),
-    action_source: "website",
+    event_time: eventTime,
+    action_source: input.actionSource ?? "website",
     event_id: input.eventId,
     user_data: buildMetaUserData(input.userData, ctx),
   };
@@ -252,16 +252,7 @@ async function sendMetaCapi(
     body.test_event_code = tracking.metaTestEventCode.trim();
   }
 
-  const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(
-    tracking.metaPixelId.trim()
-  )}/events?access_token=${encodeURIComponent(tracking.metaCapiAccessToken.trim())}`;
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(4000),
-  });
+  const res = await postToMeta(tracking.metaPixelId.trim(), tracking.metaCapiAccessToken.trim(), body, 5000);
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
@@ -272,7 +263,7 @@ async function sendMetaCapi(
 async function sendGa4MeasurementProtocol(
   tracking: ITrackingSettings,
   input: ServerTrackInput,
-  ctx: Awaited<ReturnType<typeof getRequestContext>>
+  ctx: RequestContext
 ) {
   if (!tracking.ga4Enabled || !tracking.ga4MeasurementId || !tracking.ga4ApiSecret) {
     return;
@@ -327,7 +318,7 @@ async function sendGa4MeasurementProtocol(
     const email = input.userData.email?.trim().toLowerCase();
     if (email) gaUserData.sha256_email_address = [sha256(email)];
 
-    const phone = normalizePhoneForMeta(input.userData.phone);
+    const phone = phoneDigits(input.userData.phone);
     if (phone) gaUserData.sha256_phone_number = [sha256(`+${phone}`)];
 
     const addrEntry: Record<string, string> = {};
@@ -370,9 +361,20 @@ async function sendGa4MeasurementProtocol(
 
 /**
  * Fires configured server-side events (Meta Conversion API + GA4 Measurement Protocol).
- * Never throws so core business flows (checkout, registration, lead submission) remain resilient.
+ * They go out after the answer to the customer, who neither waits for Meta nor notices when it fails.
  */
 export async function trackServerEvent(input: ServerTrackInput): Promise<void> {
+  try {
+    const eventTime = Math.floor(Date.now() / 1000);
+    // Whoever wrote the order down is not the customer: nothing of their browser belongs to the event
+    const ctx = input.actionSource === "other" ? {} : await getRequestContext(input.eventSourceUrl);
+    after(() => sendServerEvent(input, ctx, eventTime));
+  } catch (err) {
+    console.error("Server tracking error:", err);
+  }
+}
+
+async function sendServerEvent(input: ServerTrackInput, ctx: RequestContext, eventTime: number): Promise<void> {
   try {
     let tracking = input.trackingOverride;
     if (!tracking) {
@@ -400,17 +402,19 @@ export async function trackServerEvent(input: ServerTrackInput): Promise<void> {
       return;
     }
 
-    const ctx = await getRequestContext(input.eventSourceUrl);
     const hasMonetaryValue = typeof input.value === "number" && Number.isFinite(input.value);
     const enrichedInput: ServerTrackInput = {
       ...input,
       ...(input.currency || hasMonetaryValue ? { currency: input.currency || "BDT" } : {}),
     };
 
-    await Promise.allSettled([
-      shouldSendMeta ? sendMetaCapi(tracking, enrichedInput, ctx) : Promise.resolve(),
+    const results = await Promise.allSettled([
+      shouldSendMeta ? sendMetaCapi(tracking, enrichedInput, ctx, eventTime) : Promise.resolve(),
       shouldSendGa4 ? sendGa4MeasurementProtocol(tracking, enrichedInput, ctx) : Promise.resolve(),
     ]);
+    for (const result of results) {
+      if (result.status === "rejected") console.error(`Tracking [${input.metaEventName}] not sent:`, result.reason?.message);
+    }
   } catch (err) {
     console.error("Server tracking error:", err);
   }
@@ -450,25 +454,16 @@ export async function testMetaCapiConnection(params?: {
         event_id: `test_${Date.now()}`,
         event_source_url: ctx.eventSourceUrl || BASE_URL || "https://localhost",
         user_data: {
-          ...(ctx.ipAddress ? { client_ip_address: ctx.ipAddress } : {}),
-          ...(ctx.userAgent ? { client_user_agent: ctx.userAgent } : {}),
-          country: [sha256("bd")],
+          ...buildMetaUserData(undefined, ctx),
+          // Meta refuses an event with nothing but a browser name and a country
+          fbp: ctx.fbp || `fb.1.${Date.now()}.${Math.floor(1e9 + Math.random() * 9e9)}`,
         },
       },
     ],
     ...(testEventCode ? { test_event_code: testEventCode } : {}),
   };
 
-  const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(
-    pixelId
-  )}/events?access_token=${encodeURIComponent(accessToken)}`;
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(8000),
-  });
+  const res = await postToMeta(pixelId, accessToken, body, 8000);
 
   const result = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, result };

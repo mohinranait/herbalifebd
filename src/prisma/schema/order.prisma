@@ -14,6 +14,8 @@ model Order {
   total                 Double
   couponCode            String?
   couponDiscount        Double?
+  // The part of `discount` that comes from the offer for customers with an account
+  memberDiscount        Double?
 
   // Shipping Address
   fullName              String
@@ -98,4 +100,13 @@ model Coupon {
 
   @@index([isActive, createdAt])
   @@map("coupons")
+}
+
+/// Here only while an order with the offer for a first order is being saved. The id is made from the
+/// account or the phone number, so that it can be in the collection only once.
+model OfferLock {
+  id        ObjectId           @id @map("_id")
+  createdAt temporal.CreatedAt
+
+  @@map("offer_locks")
 }

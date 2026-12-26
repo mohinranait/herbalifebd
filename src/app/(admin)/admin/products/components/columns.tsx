@@ -46,6 +46,7 @@ const tableColumns = ({ type = "active" }: TableColumnsProps) => {
                   src={prodImage}
                   alt={product.name || "Product"}
                   fill
+                  sizes="44px"
                   className="object-cover"
                 />
               ) : (
@@ -59,10 +60,10 @@ const tableColumns = ({ type = "active" }: TableColumnsProps) => {
               <Link
                 href={`/products/${product.slug || product.id}`}
                 target="_blank"
-                className="group inline-flex items-center gap-1 font-semibold text-xs text-slate-900 hover:text-primary transition-colors line-clamp-1"
+                className="group flex w-fit max-w-full items-center gap-1 font-semibold text-xs text-slate-900 hover:text-primary transition-colors"
                 title={product.name}
               >
-                <span>{product.name}</span>
+                <span className="truncate">{product.name}</span>
                 <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
               </Link>
 

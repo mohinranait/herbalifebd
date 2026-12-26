@@ -1,20 +1,13 @@
 import type { ReactNode } from "react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
-import { BASE_URL } from "@/lib/envSecret";
 import { getAppSetting } from "@/lib/get-app-setting";
+import { pageMetadata } from "@/lib/page-metadata";
 import { shopContact } from "@/lib/shop-contact";
 
 /** Title and address of one of the information pages, with the name of the shop. */
-export async function infoMetadata(path: string, title: string, description: string): Promise<Metadata> {
-  const { name } = shopContact(await getAppSetting());
-  return {
-    title: `${title} | ${name}`,
-    description,
-    alternates: { canonical: `${BASE_URL}${path}` },
-  };
-}
+export const infoMetadata = (path: string, title: string, description: string) =>
+  pageMetadata({ path, title, description });
 
 /** A page of text about the shop; how to reach the shop stands at the end of each one. */
 export default async function InfoPage({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {

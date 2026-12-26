@@ -22,9 +22,9 @@ import type {
 } from '@prisma/orm-mongo/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'2d25e008a5a3be7b852e4e0230b344e7c45c64dbe1811bb7cac27308423740c8'>;
+  StorageHashBase<'aa3cc7770717fdb90ebc39a4440663c50f9325398710a6e2c5f850b4a5fcf547'>;
 export type ExecutionHash =
-  ExecutionHashBase<'2e10bc997e21ad2439af1495855a65e55d1f7da3314ae1bf399de967809643da'>;
+  ExecutionHashBase<'566617c3e46946de59b5fa9df89960738b8260abb5588a201269b9a58d6dced3'>;
 export type ProfileHash =
   ProfileHashBase<'251b3ce23f6c9f561892e7c1af9d2cc941a13d64ba1aa7226b90036b09568cc3'>;
 
@@ -89,6 +89,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['__unbound__']['AppConfig']['createdAt'];
     email: FieldOutputTypes['__unbound__']['AppConfig']['email'];
     id: FieldOutputTypes['__unbound__']['AppConfig']['id'];
+    socialLogin: FieldOutputTypes['__unbound__']['AppConfig']['socialLogin'];
     updatedAt: FieldOutputTypes['__unbound__']['AppConfig']['updatedAt'];
     readonly [RelationKeys]?: never;
   };
@@ -116,6 +117,7 @@ export namespace Models {
     ogImage: FieldOutputTypes['__unbound__']['AppSetting']['ogImage'];
     orderStatusConfig: FieldOutputTypes['__unbound__']['AppSetting']['orderStatusConfig'];
     paymentMethods: FieldOutputTypes['__unbound__']['AppSetting']['paymentMethods'];
+    registerOffer: FieldOutputTypes['__unbound__']['AppSetting']['registerOffer'];
     shipping: FieldOutputTypes['__unbound__']['AppSetting']['shipping'];
     siteDescription: FieldOutputTypes['__unbound__']['AppSetting']['siteDescription'];
     siteName: FieldOutputTypes['__unbound__']['AppSetting']['siteName'];
@@ -248,6 +250,11 @@ export namespace Models {
     width: FieldOutputTypes['__unbound__']['Media']['width'];
     readonly [RelationKeys]?: never;
   };
+  export type unbound_OfferLock = {
+    createdAt: FieldOutputTypes['__unbound__']['OfferLock']['createdAt'];
+    id: FieldOutputTypes['__unbound__']['OfferLock']['id'];
+    readonly [RelationKeys]?: never;
+  };
   export type unbound_Order = {
     address: FieldOutputTypes['__unbound__']['Order']['address'];
     adminNote: FieldOutputTypes['__unbound__']['Order']['adminNote'];
@@ -264,6 +271,7 @@ export namespace Models {
     id: FieldOutputTypes['__unbound__']['Order']['id'];
     invoiceNumber: FieldOutputTypes['__unbound__']['Order']['invoiceNumber'];
     isDeleted: FieldOutputTypes['__unbound__']['Order']['isDeleted'];
+    memberDiscount: FieldOutputTypes['__unbound__']['Order']['memberDiscount'];
     orderStatus: FieldOutputTypes['__unbound__']['Order']['orderStatus'];
     paidAt: FieldOutputTypes['__unbound__']['Order']['paidAt'];
     paymentMethod: FieldOutputTypes['__unbound__']['Order']['paymentMethod'];
@@ -446,6 +454,9 @@ export namespace Models {
   };
   export type unbound_User = {
     createdAt: FieldOutputTypes['__unbound__']['User']['createdAt'];
+    email: FieldOutputTypes['__unbound__']['User']['email'];
+    facebookId: FieldOutputTypes['__unbound__']['User']['facebookId'];
+    googleId: FieldOutputTypes['__unbound__']['User']['googleId'];
     id: FieldOutputTypes['__unbound__']['User']['id'];
     name: FieldOutputTypes['__unbound__']['User']['name'];
     password: FieldOutputTypes['__unbound__']['User']['password'];
@@ -470,6 +481,7 @@ export declare const models: {
     Expense: Models.unbound_Expense;
     Faq: Models.unbound_Faq;
     Media: Models.unbound_Media;
+    OfferLock: Models.unbound_OfferLock;
     Order: Models.unbound_Order;
     OrderItem: Models.unbound_OrderItem;
     Product: Models.unbound_Product;
@@ -516,6 +528,18 @@ type ContractBase = Omit<
                     };
                     readonly createdAt: { readonly bsonType: 'date' };
                     readonly email: {
+                      readonly bsonType: readonly [
+                        'object',
+                        'array',
+                        'string',
+                        'double',
+                        'int',
+                        'long',
+                        'bool',
+                        'null',
+                      ];
+                    };
+                    readonly socialLogin: {
                       readonly bsonType: readonly [
                         'object',
                         'array',
@@ -621,6 +645,18 @@ type ContractBase = Omit<
                       ];
                     };
                     readonly paymentMethods: {
+                      readonly bsonType: readonly [
+                        'object',
+                        'array',
+                        'string',
+                        'double',
+                        'int',
+                        'long',
+                        'bool',
+                        'null',
+                      ];
+                    };
+                    readonly registerOffer: {
                       readonly bsonType: readonly [
                         'object',
                         'array',
@@ -1074,6 +1110,23 @@ type ContractBase = Omit<
                 readonly validationLevel: 'strict';
               };
             };
+            readonly offer_locks: {
+              readonly kind: 'mongo-collection';
+              readonly validator: {
+                readonly jsonSchema: {
+                  readonly additionalProperties: false;
+                  readonly bsonType: 'object';
+                  readonly properties: {
+                    readonly _id: { readonly bsonType: 'objectId' };
+                    readonly createdAt: { readonly bsonType: 'date' };
+                  };
+                  readonly required: readonly ['_id', 'createdAt'];
+                };
+                readonly kind: 'mongo-validator';
+                readonly validationAction: 'error';
+                readonly validationLevel: 'strict';
+              };
+            };
             readonly order_items: {
               readonly indexes: readonly [
                 {
@@ -1260,6 +1313,7 @@ type ContractBase = Omit<
                     readonly fullName: { readonly bsonType: 'string' };
                     readonly invoiceNumber: { readonly bsonType: 'string' };
                     readonly isDeleted: { readonly bsonType: readonly ['null', 'bool'] };
+                    readonly memberDiscount: { readonly bsonType: readonly ['null', 'double'] };
                     readonly orderStatus: {
                       readonly bsonType: readonly ['null', 'string'];
                       readonly enum: readonly [
@@ -1836,6 +1890,18 @@ type ContractBase = Omit<
                   readonly unique: true;
                 },
                 {
+                  readonly keys: readonly [{ readonly direction: 1; readonly field: 'googleId' }];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'googleId_1';
+                  readonly unique: true;
+                },
+                {
+                  readonly keys: readonly [{ readonly direction: 1; readonly field: 'facebookId' }];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'facebookId_1';
+                  readonly unique: true;
+                },
+                {
                   readonly keys: readonly [
                     { readonly direction: 1; readonly field: 'role' },
                     { readonly direction: 1; readonly field: 'createdAt' },
@@ -1852,21 +1918,17 @@ type ContractBase = Omit<
                   readonly properties: {
                     readonly _id: { readonly bsonType: 'objectId' };
                     readonly createdAt: { readonly bsonType: 'date' };
+                    readonly email: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly facebookId: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly googleId: { readonly bsonType: readonly ['null', 'string'] };
                     readonly name: { readonly bsonType: 'string' };
-                    readonly password: { readonly bsonType: 'string' };
-                    readonly phone: { readonly bsonType: 'string' };
+                    readonly password: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly phone: { readonly bsonType: readonly ['null', 'string'] };
                     readonly role: { readonly bsonType: readonly ['null', 'string'] };
                     readonly status: { readonly bsonType: readonly ['null', 'string'] };
                     readonly updatedAt: { readonly bsonType: 'date' };
                   };
-                  readonly required: readonly [
-                    '_id',
-                    'createdAt',
-                    'name',
-                    'password',
-                    'phone',
-                    'updatedAt',
-                  ];
+                  readonly required: readonly ['_id', 'createdAt', 'name', 'updatedAt'];
                 };
                 readonly kind: 'mongo-validator';
                 readonly validationAction: 'error';
@@ -1916,6 +1978,10 @@ type ContractBase = Omit<
     };
     readonly faqs: { readonly namespace: '__unbound__' & NamespaceId; readonly model: 'Faq' };
     readonly media: { readonly namespace: '__unbound__' & NamespaceId; readonly model: 'Media' };
+    readonly offer_locks: {
+      readonly namespace: '__unbound__' & NamespaceId;
+      readonly model: 'OfferLock';
+    };
     readonly order_items: {
       readonly namespace: '__unbound__' & NamespaceId;
       readonly model: 'OrderItem';
@@ -1974,6 +2040,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
               };
+              readonly socialLogin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -1987,6 +2057,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly field: 'createdAt' };
                 readonly email: { readonly field: 'email' };
                 readonly id: { readonly field: '_id' };
+                readonly socialLogin: { readonly field: 'socialLogin' };
                 readonly updatedAt: { readonly field: 'updatedAt' };
               };
             };
@@ -2085,6 +2156,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
               };
+              readonly registerOffer: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
+              };
               readonly shipping: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
@@ -2149,6 +2224,7 @@ type ContractBase = Omit<
                 readonly ogImage: { readonly field: 'ogImage' };
                 readonly orderStatusConfig: { readonly field: 'orderStatusConfig' };
                 readonly paymentMethods: { readonly field: 'paymentMethods' };
+                readonly registerOffer: { readonly field: 'registerOffer' };
                 readonly shipping: { readonly field: 'shipping' };
                 readonly siteDescription: { readonly field: 'siteDescription' };
                 readonly siteName: { readonly field: 'siteName' };
@@ -2747,6 +2823,26 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly OfferLock: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly collection: 'offer_locks';
+              readonly fields: {
+                readonly createdAt: { readonly field: 'createdAt' };
+                readonly id: { readonly field: '_id' };
+              };
+            };
+          };
           readonly Order: {
             readonly fields: {
               readonly address: {
@@ -2808,6 +2904,10 @@ type ContractBase = Omit<
               readonly isDeleted: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
+              readonly memberDiscount: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/double@1' };
               };
               readonly orderStatus: {
                 readonly nullable: true;
@@ -2917,6 +3017,7 @@ type ContractBase = Omit<
                 readonly id: { readonly field: '_id' };
                 readonly invoiceNumber: { readonly field: 'invoiceNumber' };
                 readonly isDeleted: { readonly field: 'isDeleted' };
+                readonly memberDiscount: { readonly field: 'memberDiscount' };
                 readonly orderStatus: { readonly field: 'orderStatus' };
                 readonly paidAt: { readonly field: 'paidAt' };
                 readonly paymentMethod: { readonly field: 'paymentMethod' };
@@ -3753,6 +3854,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
               };
+              readonly email: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly facebookId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly googleId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
@@ -3762,11 +3875,11 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
               readonly password: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
               readonly phone: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
               readonly role: {
@@ -3787,6 +3900,9 @@ type ContractBase = Omit<
               readonly collection: 'users';
               readonly fields: {
                 readonly createdAt: { readonly field: 'createdAt' };
+                readonly email: { readonly field: 'email' };
+                readonly facebookId: { readonly field: 'facebookId' };
+                readonly googleId: { readonly field: 'googleId' };
                 readonly id: { readonly field: '_id' };
                 readonly name: { readonly field: 'name' };
                 readonly password: { readonly field: 'password' };
@@ -4044,6 +4160,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'media';
             readonly field: 'updatedAt';
+            readonly namespace: '__unbound__';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'timestampNow'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'offer_locks';
+            readonly field: 'createdAt';
             readonly namespace: '__unbound__';
           };
         },

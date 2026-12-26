@@ -10,6 +10,9 @@ import AllProducts from './components/AllProducts';
 import BrandsSection from './components/BrandsSection';
 import WhyChooseUs from './components/WhyChooseUs';
 import { getAppSetting } from '@/lib/get-app-setting';
+import { BASE_URL } from '@/lib/envSecret';
+import { shopJsonLd } from '@/lib/json-ld';
+import { shopContact } from '@/lib/shop-contact';
 import { Suspense } from 'react';
 import ProductsSkeleton from './components/ProductsSkeleton';
 import HorizontalProductsSkeleton from './components/HorizontalProductsSkeleton';
@@ -25,6 +28,9 @@ import { HOME_PRODUCT_LISTS } from './components/home-queries';
 
 // Rendered per request from cached data: no database is needed at build time
 export const dynamic = 'force-dynamic';
+
+// Title and description come from the layout: they are those of the shop
+export const generateMetadata = () => ({ alternates: { canonical: BASE_URL } });
 
 const HomePage = async () => {
   // Start the product lists now, so they load side by side with everything else
@@ -45,11 +51,15 @@ const HomePage = async () => {
 
   return (
     <div className="bg-[#f8fafc] min-h-screen  space-y-4 md:space-y-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: shopJsonLd(appSetting) }} />
+      {/* The page starts with pictures: this is its title for Google and for screen readers */}
+      <h1 className="sr-only">{appSetting?.metaTitle || shopContact(appSetting).name}</h1>
+
       {/* Slider, categories and brands arrive inside the HTML: no loading state */}
       <QueryHydrator
         entries={[
           { endpointName: 'getSliders', arg: 'page=1&limit=10&isDelete=false&status=true', value: sliders },
-          { endpointName: 'getCategories', arg: 'page=1&limit=20&isDelete=false&status=true', value: categories },
+          { endpointName: 'getCategories', arg: 'page=1&limit=20&isDelete=false&status=true&hasProducts=true', value: categories },
           { endpointName: 'getBrands', arg: 'page=1&limit=30&status=true&isDelete=false', value: brands },
         ]}
       />

@@ -2,6 +2,7 @@ import { PRODUCT_IMG } from '@/lib/default-import';
 import { ICategory } from '@/redux/service/categories/type';
 import Image from 'next/image';
 import Link from 'next/link';
+import { categoryHref } from '@/lib/category-link';
 
 /** Categories with a picture; all of them when none has one. */
 export const getDisplayCategories = (categories: ICategory[] = []) => {
@@ -11,7 +12,7 @@ export const getDisplayCategories = (categories: ICategory[] = []) => {
 
 export const CategoryCard = ({ category }: { category: ICategory }) => (
   <Link
-    href={`/shop?category=${category.id}`}
+    href={categoryHref(category)}
     className="group/category flex h-full flex-col rounded-xl border border-slate-200 bg-white p-2 transition-colors duration-300 hover:border-brand"
   >
     <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-slate-50">

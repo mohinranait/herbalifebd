@@ -19,7 +19,7 @@ export default async function RootLayout({
  
   return (
     <html
-      lang="en"
+      lang="bn"
       className={cn("antialiased font-sans", geist.variable)}
       // suppressHydrationWarning
     >
@@ -27,7 +27,8 @@ export default async function RootLayout({
         <ReduxProvider>
           {/* <ThemeProvider> */}
             <ThemeStyle themeColor={settings?.themeColor} />
-            <Toaster />
+            {/* On a phone above the bottom menu and the buy buttons, not over them */}
+            <Toaster mobileOffset={{ bottom: 108 }} />
             {children}
           {/* </ThemeProvider> */}
         </ReduxProvider>

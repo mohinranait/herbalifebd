@@ -10,11 +10,17 @@ const authApi = baseApi.injectEndpoints({
     getClientProducts : builder.query<IProductListResponse, string>({
       query: (params) => `/client/products?${params}`
     }),
-    getProductsForFilters: builder.query<IProductListResponse, IProductFilterParams>({
-      query: (params) => ({
+    getShopProducts: builder.infiniteQuery<IProductListResponse, IProductFilterParams, number>({
+      infiniteQueryOptions: {
+        initialPageParam: 1,
+        getNextPageParam: ({ meta }) => (meta && meta.page < meta.totalPages ? meta.page + 1 : undefined),
+      },
+      query: ({ queryArg, pageParam }) => ({
         url: "/client/products/filters",
-        params,
+        params: { ...queryArg, page: pageParam },
       }),
+      // Back from a product page the whole list is still there, at the place it was left
+      keepUnusedDataFor: 300,
     }),
     getBrandsByCategory: builder.query<{ data: IBrand[] }, string | undefined>({
       query: (category) => ({
@@ -26,4 +32,4 @@ const authApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useGetClientProductsQuery, useGetProductsForFiltersQuery, useGetBrandsByCategoryQuery  } = authApi;
+export const { useGetClientProductsQuery, useGetShopProductsInfiniteQuery, useGetBrandsByCategoryQuery  } = authApi;

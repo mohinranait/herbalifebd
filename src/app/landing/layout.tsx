@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import LazyLoginModal from '@/components/shared/LazyLoginModal';
 import TrackingScripts from '@/components/shared/TrackingScripts';
 import { getAppSetting } from '@/lib/get-app-setting';
 import QueryHydrator from '@/providers/QueryHydrator';
@@ -17,6 +18,7 @@ export default async function StandaloneLandingLayout({
       </Suspense>
       <QueryHydrator entries={[{ endpointName: 'getAppSetting', value: settings }]} />
       {children}
+      <LazyLoginModal />
     </div>
   );
 }
